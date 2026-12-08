@@ -122,11 +122,44 @@ jobs:
           grep -q "Verified using v4 scheme (APK Signature Scheme v4): true" "$RUNNER_TEMP/apk-verify.txt"
           test -s "$APK.idsig"
           echo "APK=$APK" >> "$GITHUB_ENV"
-      - name: Upload APK and V4 idsig to Android prerelease
+      - name: Publish APK in its own Android release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload Android "$APK" "$APK.idsig" --repo "$GITHUB_REPOSITORY" --clobber
+          set -euo pipefail
+
+          # Keep the APK and its V4 companion in a dedicated release entry.
+          if gh release view Android-APK --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload Android-APK "$APK" "$APK.idsig" \
+              --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit Android-APK --repo "$GITHUB_REPOSITORY" \
+              --title "Algorithomus Android APK 1.0.0" --prerelease
+          else
+            gh release create Android-APK "$APK" "$APK.idsig" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Algorithomus Android APK 1.0.0" \
+              --notes "APK Android nativo do Algorithomus. Os pacotes e arquivos de origem permanecem na Release Android." \
+              --prerelease --target "$GITHUB_SHA"
+          fi
+
+          # Only after the dedicated release has both files, remove their old
+          # copies from the source-packages release to avoid mixing the two.
+          for asset in \
+            "Algorithomus-Android-Native-1.0.0.apk" \
+            "Algorithomus-Android-Native-1.0.0.apk.idsig"; do
+            if gh release view Android --repo "$GITHUB_REPOSITORY" \
+                --json assets --jq '.assets[].name' | grep -Fxq "$asset"; then
+              gh release delete-asset Android "$asset" \
+                --repo "$GITHUB_REPOSITORY" --yes
+            fi
+          done
+
+          echo "APK release assets:"
+          gh release view Android-APK --repo "$GITHUB_REPOSITORY" \
+            --json url,assets --jq '{url: .url, assets: [.assets[].name]}'
+          echo "Source release assets:"
+          gh release view Android --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '[.assets[].name]'
       - name: Save APK build outputs
         uses: actions/upload-artifact@v4
         with:
