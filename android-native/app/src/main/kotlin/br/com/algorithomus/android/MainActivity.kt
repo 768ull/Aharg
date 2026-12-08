@@ -155,9 +155,25 @@ class MainActivity : android.app.Activity() {
         val script = """
             (function() {
               var viewport = document.querySelector('meta[name="viewport"]');
-              if (viewport && !/viewport-fit\s*=\s*cover/i.test(viewport.content)) viewport.content += ',viewport-fit=cover';
+              if (viewport && !/viewport-fit\\s*=\\s*cover/i.test(viewport.content)) viewport.content += ',viewport-fit=cover';
               document.documentElement.style.width = '100%';
               if (document.body) document.body.style.width = '100%';
+
+              // Android WebView does not enlarge tiny touch targets as consistently
+              // as a full mobile browser. The simulated hardware volume keys are
+              // only 3 CSS px wide, so add a transparent hit area without changing
+              // their visible shape or moving any part of the phone UI.
+              var touchFixId = 'algorithomus-native-device-key-touch-fix';
+              if (!document.getElementById(touchFixId)) {
+                var touchFix = document.createElement('style');
+                touchFix.id = touchFixId;
+                touchFix.textContent = [
+                  '.device__key { touch-action: manipulation !important; -webkit-tap-highlight-color: transparent !important; -webkit-user-select: none !important; user-select: none !important; pointer-events: auto !important; }',
+                  '.device__key::before { content: ""; position: absolute; top: -5px; bottom: -5px; left: -20px; width: 42px; border-radius: 12px; background: transparent; pointer-events: auto; }',
+                  '.device__key--power::before { left: auto; right: -20px; }'
+                ].join('\\n');
+                (document.head || document.documentElement).appendChild(touchFix);
+              }
             })();
         """.trimIndent()
         webView.evaluateJavascript(script, null)
