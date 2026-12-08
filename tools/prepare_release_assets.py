@@ -253,6 +253,21 @@ def read_icon(www: Path) -> Image.Image:
     # icon.webp in the captured bundle is a black placeholder, not the app icon.
     if SOURCE_APK.is_file() and zipfile.is_zipfile(SOURCE_APK):
         with zipfile.ZipFile(SOURCE_APK) as apk:
+            raster_inventory = []
+            for entry in apk.namelist():
+                if not entry.lower().endswith((".png", ".webp", ".jpg", ".jpeg")):
+                    continue
+                try:
+                    raw = apk.read(entry)
+                    image = Image.open(io.BytesIO(raw))
+                    raster_inventory.append((entry, image.width, image.height, len(raw)))
+                except Exception:
+                    continue
+            if raster_inventory:
+                print("[ícone][inventário APK fonte] " + "; ".join(
+                    f"{name} ({width}x{height}, {size} bytes)"
+                    for name, width, height, size in raster_inventory
+                ))
             exact = (
                 "res/mipmap-nodpi-v4/app_icon_xxxhdpi",
                 "res/mipmap-nodpi-v4/splash_icon_xxxhdpi",
