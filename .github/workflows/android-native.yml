@@ -7,7 +7,7 @@ permissions:
   contents: write
 concurrency:
   group: algorithomus-native-apk
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build:
     name: Build, verify and publish native APK
