@@ -32,7 +32,7 @@ jobs:
       - name: Install SDK platform and build tools
         run: |
           yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platforms;android-37" "build-tools;36.0.0"
+          sdkmanager --channel=3 "platforms;android-37" "build-tools;36.0.0"
       - name: Download original prerelease packages
         env:
           GH_TOKEN: ${{ github.token }}
