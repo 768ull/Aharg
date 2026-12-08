@@ -58,7 +58,7 @@ jobs:
           import textwrap
           source = Path("android-native/app/src/main/kotlin/br/com/algorithomus/android/MainActivity.kt").read_text(encoding="utf-8")
           match = re.search(
-              r'private fun installKeyboardAndControllerSupport\\(\\)\\s*\\{\\s*val script = """(.*?)"""\\.trimIndent\\(\\)',
+              r'private fun installKeyboardAndControllerSupport\(\)\s*\{\s*val script = """(.*?)"""\.trimIndent\(\)',
               source,
               re.S,
           )
