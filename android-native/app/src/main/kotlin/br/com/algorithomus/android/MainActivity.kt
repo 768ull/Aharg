@@ -194,6 +194,7 @@ class MainActivity : android.app.Activity() {
                 var s = el.ownerDocument.defaultView.getComputedStyle(el);
                 if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0) return false;
                 if (el.disabled || el.getAttribute('aria-hidden') === 'true') return false;
+                if (s.pointerEvents === 'none' || el.closest('.device__key')) return false;
                 if (el.closest && el.closest('[aria-hidden="true"]')) return false;
                 return true;
               };
@@ -248,8 +249,9 @@ class MainActivity : android.app.Activity() {
                   target.isContentEditable || target.closest && target.closest('[contenteditable="true"]');
               };
               var candidates = function(doc) {
-                var selector = 'button,[role="button"],[role="tab"],a[href],[data-action],[data-app],iframe[title],input,select,textarea,[tabindex]:not([tabindex="-1"])';
-                return Array.from(doc.querySelectorAll(selector)).filter(function(el) {
+                var selector = 'button,[role="button"],[role="tab"],a[href],[data-action],[data-app],[onclick],iframe[title],input,select,textarea,[tabindex]:not([tabindex="-1"])';
+                var scope = doc.querySelector('.screen') || doc.body || doc;
+                return Array.from(scope.querySelectorAll(selector)).filter(function(el) {
                   if (!visible(el)) return false;
                   if (el.getAttribute('tabindex') === '-1') return false;
                   if (el.getAttribute('aria-disabled') === 'true') return false;
@@ -262,6 +264,7 @@ class MainActivity : android.app.Activity() {
                   el.setAttribute('tabindex', '0');
                 }
                 el.focus({preventScroll:true});
+                try { el.scrollIntoView({block:'nearest',inline:'nearest'}); } catch (_) {}
                 Array.from(el.ownerDocument.querySelectorAll('.algorithomus-input-focus')).forEach(function(old){old.classList.remove('algorithomus-input-focus');});
                 el.classList.add('algorithomus-input-focus');
               };
