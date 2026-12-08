@@ -187,28 +187,36 @@ class RefParser(HTMLParser):
 def find_missing(www: Path, html: str) -> list[str]:
     parser = RefParser()
     parser.feed(html)
-    values = list(parser.values)
+    references: list[tuple[str, Path]] = [(value, www) for value in parser.values]
     for css_file in www.rglob("*.css"):
         try:
             css = css_file.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        values.extend(re.findall(r"url\(\s*['\"]?([^)'\"\s]+)", css, re.I))
-        values.extend(re.findall(r"@import\s+['\"]([^'\"]+)", css, re.I))
+        references.extend((value, css_file.parent) for value in re.findall(r"url\(\s*['\"]?([^)'\"\s]+)", css, re.I))
+        references.extend((value, css_file.parent) for value in re.findall(r"@import\s+['\"]([^'\"]+)", css, re.I))
+
     missing, seen = [], set()
-    for value in values:
+    for value, base in references:
         value = value.strip()
         if not value or value.startswith(("#", "data:", "javascript:", "mailto:", "tel:", "blob:", "//")):
             continue
         parsed = urlsplit(value)
         if parsed.scheme or parsed.netloc:
             continue
-        path = unquote(parsed.path).lstrip("/")
-        if not path or path.startswith("__mhtml_cid__/"):
+        raw_path = unquote(parsed.path)
+        if not raw_path:
             continue
-        if not (www / path).is_file() and path not in seen:
-            seen.add(path)
-            missing.append(path)
+        target = www / raw_path.lstrip("/") if raw_path.startswith("/") else base / raw_path
+        try:
+            target.resolve().relative_to(www.resolve())
+        except ValueError:
+            continue
+        if not target.is_file():
+            shown = target.relative_to(www).as_posix()
+            if shown not in seen:
+                seen.add(shown)
+                missing.append(shown)
     return missing
 
 def read_icon(www: Path) -> Image.Image:
