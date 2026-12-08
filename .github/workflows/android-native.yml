@@ -49,9 +49,9 @@ jobs:
           ALG_RELEASE_INPUT: ${{ runner.temp }}/algorithomus-release
         run: |
           python -m pip install --disable-pip-version-check Pillow
-          python tools/prepare_release_assets.py
+          python android-native/tools/prepare_release_assets.py
       - name: Build native release APK
-        run: gradle --no-daemon --stacktrace :app:assembleRelease
+        run: gradle --no-daemon --stacktrace -p android-native :app:assembleRelease
       - name: Sign APK with V1, V2, V3 and V4
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -99,8 +99,8 @@ jobs:
           java -cp "$RUNNER_TEMP" VerifyPrivateKey "$KEYSTORE" "$ANDROID_KEY_ALIAS"
 
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
-          UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
-          APK="app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk"
+          UNSIGNED="android-native/app/build/outputs/apk/release/app-release-unsigned.apk"
+          APK="android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk"
           test -s "$UNSIGNED"
           "$BUILD_TOOLS/apksigner" sign \
             --ks "$KEYSTORE" \
@@ -132,7 +132,7 @@ jobs:
         with:
           name: Algorithomus-Android-Native-1.0.0
           path: |
-            app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk
-            app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk.idsig
+            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk
+            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk.idsig
           if-no-files-found: error
           retention-days: 30

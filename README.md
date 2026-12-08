@@ -1,32 +1,17 @@
-# Algorithomus — Android nativo
+# Algorithomus
 
-Aplicativo Android nativo em Kotlin, com WebView e AndroidX WebKit.
+Este repositório reúne os arquivos de origem do Algorithomus e o aplicativo Android nativo.
 
-## Características
-- APK Android instalável, não um atalho de navegador.
-- WebView com AndroidX WebKit 1.18.0.
-- Online: abre https://algorithomus.com.br/.
-- Offline: incorpora HTML, CSS, JavaScript, imagens, áudio e vídeo extraídos dos pacotes do pré-lançamento Android.
-- Tenta abrir o servidor primeiro e usa recursos locais quando a rede ou o servidor falha.
-- Tela imersiva de ponta a ponta, incluindo recortes/câmera frontal e barras do sistema ocultas.
-- Ícone original extraído dos recursos existentes.
-- Validação das referências locais antes de compilar. O build é interrompido se faltar recurso referenciado.
+## Projeto Android nativo
 
-## Ambiente
-- Android SDK / compileSdk 37 / targetSdk 37
-- Android Gradle Plugin 9.5.0
-- Gradle 9.9.3
-- JDK 27
-- AndroidX WebKit 1.18.0
+O projeto Android foi separado na pasta [`android-native/`](android-native/), incluindo:
+- módulo Android em Kotlin;
+- configuração Gradle própria;
+- scripts de preparação das mídias offline;
+- arte mestre e gerador do ícone oficial.
 
-## Assinatura
-O workflow gera V1, V2, V3 e V4. As assinaturas V1/V2/V3 ficam dentro do APK; V4 é entregue em arquivo .idsig separado.
+O APK é compilado e assinado pelo workflow [`android-native.yml`](.github/workflows/android-native.yml) e publicado como arquivo separado na Release **Android**. O binário não é versionado na raiz do Git para evitar aumentar o histórico do repositório.
 
-Configure estes GitHub Actions secrets:
-- ANDROID_KEYSTORE_BASE64
-- ANDROID_KEYSTORE_PASSWORD
-- ANDROID_KEY_ALIAS
-- ANDROID_KEY_PASSWORD
+## Arquivos de origem
 
-## Build
-O workflow em .github/workflows/android-native.yml baixa os pacotes únicos do pré-lançamento Android, extrai e combina as mídias, valida os arquivos offline, compila, assina e envia o APK e o .idsig ao mesmo pré-lançamento.
+Os arquivos originais HTML/MHTML, PDFs e pacotes usados para montar a experiência offline permanecem na raiz e/ou como anexos da Release. Eles são entradas do processo de compilação, não arquivos de saída do projeto Android.

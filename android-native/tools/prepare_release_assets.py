@@ -9,8 +9,9 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
 from PIL import Image, ImageOps
 
-ROOT = Path(__file__).resolve().parents[1]
-WWW = ROOT / "app/src/main/assets/www"
+ROOT = Path(__file__).resolve().parents[2]
+ANDROID_ROOT = ROOT / "android-native"
+WWW = ANDROID_ROOT / "app/src/main/assets/www"
 INPUT = Path(os.environ.get("ALG_RELEASE_INPUT", ""))
 SOURCE_HTML = ROOT / "text 1.txt"
 MHTML_REPO = ROOT / "Algorithomus — O final.html"
