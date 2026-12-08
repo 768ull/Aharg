@@ -176,8 +176,17 @@ class MainActivity : android.app.Activity() {
     private fun registerConnectivityCallback() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { runOnUiThread { if (localMode) reconnectButton.visibility = View.VISIBLE } }
-            override fun onLost(network: Network) { runOnUiThread { if (localMode) reconnectButton.visibility = View.GONE } }
+            override fun onAvailable(network: Network) {
+                runOnUiThread {
+                    if (localMode && hasValidatedInternet()) reconnectButton.visibility = View.VISIBLE
+                }
+            }
+            override fun onLost(network: Network) {
+                runOnUiThread {
+                    if (!hasValidatedInternet() && !localMode) loadLocal()
+                    if (localMode) reconnectButton.visibility = View.GONE
+                }
+            }
         }
         networkCallback = callback
         try { connectivityManager.registerDefaultNetworkCallback(callback) } catch (_: Exception) { networkCallback = null }
