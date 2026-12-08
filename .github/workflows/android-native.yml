@@ -69,6 +69,35 @@ jobs:
           done
           KEYSTORE="$RUNNER_TEMP/algorithomus-upload.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+
+          # Check the private-key entry with the same JDK used by apksigner.
+          # This distinguishes a valid keystore password from a wrong key password.
+          cat > "$RUNNER_TEMP/VerifyPrivateKey.java" <<'JAVA'
+          import java.io.FileInputStream;
+          import java.security.Key;
+          import java.security.KeyStore;
+          public class VerifyPrivateKey {
+              public static void main(String[] args) throws Exception {
+                  String storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD");
+                  String keyPassword = System.getenv("ANDROID_KEY_PASSWORD");
+                  KeyStore store = KeyStore.getInstance("JKS");
+                  try (FileInputStream in = new FileInputStream(args[0])) {
+                      store.load(in, storePassword.toCharArray());
+                  }
+                  if (!store.containsAlias(args[1])) {
+                      throw new IllegalStateException("ANDROID_KEY_ALIAS não existe no keystore.");
+                  }
+                  Key key = store.getKey(args[1], keyPassword.toCharArray());
+                  if (!(key instanceof java.security.PrivateKey)) {
+                      throw new IllegalStateException("ANDROID_KEY_PASSWORD não recupera a chave privada.");
+                  }
+                  System.out.println("Keystore, alias e chave privada conferidos.");
+              }
+          }
+          JAVA
+          javac "$RUNNER_TEMP/VerifyPrivateKey.java"
+          java -cp "$RUNNER_TEMP" VerifyPrivateKey "$KEYSTORE" "$ANDROID_KEY_ALIAS"
+
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
           APK="app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk"
