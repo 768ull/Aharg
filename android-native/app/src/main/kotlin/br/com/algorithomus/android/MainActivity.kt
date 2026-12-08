@@ -494,6 +494,7 @@ class MainActivity : android.app.Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val controllerEvent = event.isFromSource(InputDevice.SOURCE_GAMEPAD) ||
             event.isFromSource(InputDevice.SOURCE_DPAD) ||
+            event.isFromSource(InputDevice.SOURCE_JOYSTICK) ||
             KeyEvent.isGamepadButton(event.keyCode)
         if (controllerEvent && (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP)) {
             val mapped = mapControllerKey(event.keyCode)
@@ -642,7 +643,13 @@ class MainActivity : android.app.Activity() {
         }
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) enterImmersiveMode() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            enterImmersiveMode()
+            if (::webView.isInitialized && !webView.hasFocus()) webView.requestFocus()
+        }
+    }
     override fun onSaveInstanceState(outState: Bundle) { webView.saveState(outState); super.onSaveInstanceState(outState) }
 
     @Deprecated("Deprecated in Android, kept for WebView navigation compatibility")
