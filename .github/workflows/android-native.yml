@@ -50,6 +50,25 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check Pillow
           python android-native/tools/prepare_release_assets.py
+      - name: Validate injected keyboard and controller JavaScript
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import textwrap
+          source = Path("android-native/app/src/main/kotlin/br/com/algorithomus/android/MainActivity.kt").read_text(encoding="utf-8")
+          match = re.search(
+              r'private fun installKeyboardAndControllerSupport\\(\\)\\s*\\{\\s*val script = """(.*?)"""\\.trimIndent\\(\\)',
+              source,
+              re.S,
+          )
+          if not match:
+              raise SystemExit("Não foi possível localizar o JavaScript dos controles.")
+          output = Path("/tmp/algorithomus-input-controls.js")
+          output.write_text(textwrap.dedent(match.group(1)), encoding="utf-8")
+          print(f"JavaScript extraído para validação: {output}")
+          PY
+          node --check /tmp/algorithomus-input-controls.js
       - name: Build native release APK
         run: gradle --no-daemon --stacktrace -p android-native :app:assembleRelease
       - name: Sign APK with V1, V2, V3 and V4
