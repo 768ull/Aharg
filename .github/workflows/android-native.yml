@@ -100,7 +100,7 @@ jobs:
 
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           UNSIGNED="android-native/app/build/outputs/apk/release/app-release-unsigned.apk"
-          APK="android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk"
+          APK="android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.1.apk"
           test -s "$UNSIGNED"
           "$BUILD_TOOLS/apksigner" sign \
             --ks "$KEYSTORE" \
@@ -127,45 +127,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          RELEASE_TAG="Android-APK-1.0.1"
+          RELEASE_TITLE="Algorithomus Android APK 1.0.1"
 
-          # Keep the APK and its V4 companion in a dedicated release entry.
-          if gh release view Android-APK --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload Android-APK "$APK" "$APK.idsig" \
+          # Publish this APK version in its own release entry.
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$APK" "$APK.idsig" \
               --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit Android-APK --repo "$GITHUB_REPOSITORY" \
-              --title "Algorithomus Android APK 1.0.0" --prerelease
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "$RELEASE_TITLE" --prerelease
           else
-            gh release create Android-APK "$APK" "$APK.idsig" \
+            gh release create "$RELEASE_TAG" "$APK" "$APK.idsig" \
               --repo "$GITHUB_REPOSITORY" \
-              --title "Algorithomus Android APK 1.0.0" \
-              --notes "APK Android nativo do Algorithomus. Os pacotes e arquivos de origem permanecem na Release Android." \
+              --title "$RELEASE_TITLE" \
+              --notes "Correção dos alvos de toque dos botões laterais de volume no WebView. Os APKs anteriores permanecem disponíveis nas Releases anteriores." \
               --prerelease --target "$GITHUB_SHA"
           fi
 
-          # Only after the dedicated release has both files, remove their old
-          # copies from the source-packages release to avoid mixing the two.
-          for asset in \
-            "Algorithomus-Android-Native-1.0.0.apk" \
-            "Algorithomus-Android-Native-1.0.0.apk.idsig"; do
-            if gh release view Android --repo "$GITHUB_REPOSITORY" \
-                --json assets --jq '.assets[].name' | grep -Fxq "$asset"; then
-              gh release delete-asset Android "$asset" \
-                --repo "$GITHUB_REPOSITORY" --yes
-            fi
-          done
-
           echo "APK release assets:"
-          gh release view Android-APK --repo "$GITHUB_REPOSITORY" \
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             --json url,assets --jq '{url: .url, assets: [.assets[].name]}'
-          echo "Source release assets:"
-          gh release view Android --repo "$GITHUB_REPOSITORY" \
-            --json assets --jq '[.assets[].name]'
       - name: Save APK build outputs
         uses: actions/upload-artifact@v4
         with:
-          name: Algorithomus-Android-Native-1.0.0
+          name: Algorithomus-Android-Native-1.0.1
           path: |
-            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk
-            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk.idsig
+            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.1.apk
+            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.1.apk.idsig
           if-no-files-found: error
           retention-days: 30
