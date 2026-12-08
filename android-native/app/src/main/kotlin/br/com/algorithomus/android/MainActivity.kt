@@ -183,7 +183,7 @@ class MainActivity : android.app.Activity() {
               if (window.__algorithomusControlsInstalled) return;
               window.__algorithomusControlsInstalled = true;
 
-              var gamePattern = /(snake|cobrinha|tetris|tetri|jogo\\s+da\\s+cobrinha|blocos)/i;
+              var gamePattern = /(snake|cobrinha|tetris|tetri|jogo\s+da\s+cobrinha|blocos)/i;
               var appRoot = function(doc) {
                 try { return doc.querySelector('#appLayer') || doc.body; } catch (_) { return null; }
               };
@@ -262,6 +262,7 @@ class MainActivity : android.app.Activity() {
                   el.setAttribute('tabindex', '0');
                 }
                 el.focus({preventScroll:true});
+                Array.from(el.ownerDocument.querySelectorAll('.algorithomus-input-focus')).forEach(function(old){old.classList.remove('algorithomus-input-focus');});
                 el.classList.add('algorithomus-input-focus');
               };
               var moveFocus = function(doc, direction) {
@@ -294,10 +295,10 @@ class MainActivity : android.app.Activity() {
                 if (!best) {
                   list.sort(function(a,b) {
                     var ar=a.getBoundingClientRect(), br=b.getBoundingClientRect();
-                    if(direction==='ArrowLeft') return ar.left-br.left;
-                    if(direction==='ArrowRight') return br.right-ar.right;
-                    if(direction==='ArrowUp') return ar.top-br.top;
-                    return br.bottom-ar.bottom;
+                    if(direction==='ArrowLeft') return br.right-ar.right;
+                    if(direction==='ArrowRight') return ar.left-br.left;
+                    if(direction==='ArrowUp') return br.bottom-ar.bottom;
+                    return ar.top-br.top;
                   });
                   best=list[0];
                 }
@@ -401,7 +402,7 @@ class MainActivity : android.app.Activity() {
                 };
                 var key=map[token] || token;
                 var frame=activeAppFrame();
-                var target=(game && frame) ? frame.contentWindow : (frame && document.activeElement===frame ? frame.contentWindow : window);
+                var target=frame ? frame.contentWindow : window;
                 if(!target) target=window;
                 sendKey(target,key,action,repeat);
               };
