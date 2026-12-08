@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="is-cold">
+<head>
+    <script src="js/audio-guard.js?v=1"></script>
+    <script src="js/lock-capture.js?v=protected-dia6-4"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+    <meta name="color-scheme" content="dark">
+    <meta name="description" content="Isso é tudo que precisavam saber.">
+    <meta name="theme-color" content="#000000">
+    <title>Algorithomus — O final</title>
+
+    <link rel="icon" type="image/webp" href="assets/img/icon.webp?v=1">
+    <link rel="stylesheet" href="css/tokens.css?v=2">
+    <link rel="stylesheet" href="css/intro.css">
+    <link rel="stylesheet" href="css/glitch.css">
+    <link rel="stylesheet" href="css/charge.css?v=2">
+    <link rel="stylesheet" href="css/update.css?v=2">
+    <link rel="stylesheet" href="css/animations.css?v=2">
+    <link rel="stylesheet" href="css/device.css?v=5">
+    <link rel="stylesheet" href="css/system.css?v=16">
+    <link rel="stylesheet" href="css/emergency.css?v=1">
+    <link rel="stylesheet" href="css/home.css?v=30">
+    <link rel="stylesheet" href="css/apps.css?v=3">
+    <link rel="stylesheet" href="css/lock.css?v=3">
+    <link rel="stylesheet" href="css/overload.css?v=4">
+    <link rel="stylesheet" href="css/secret-install.css?v=1">
+    <link rel="stylesheet" href="css/diary-test.css?v=88">
+<style>
+html.is-lock-capture,html.is-lock-capture body{width:100%;height:100%;min-height:100%;overflow:hidden}
+html.is-lock-capture body{display:block;background:#050506}
+html.is-lock-capture body>:not(.stage){display:none!important}
+html.is-lock-capture .stage{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important}
+html.is-lock-capture .device{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;transform:none!important}
+html.is-lock-capture .device:after,html.is-lock-capture .device__key,html.is-lock-capture .device__port,html.is-lock-capture .cable{display:none!important}
+html.is-lock-capture .screen{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border-radius:0!important}
+html.is-lock-capture .screen.is-locked>:not(#lock){display:none!important}
+html.is-lock-capture #lock.is-locked,html.is-lock-capture.is-cold .screen>#lock{display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;transform:none!important}
+html.is-lock-capture #lock .lock__sos-row,html.is-lock-capture #keypad{display:none!important}
+html.is-lock-capture .screen>#lock{z-index:999!important}
+</style>
+</head>
+<body>
+<div class="diary-rabiscos-overlay" id="diaryRabiscosOverlay" aria-hidden="true">
+    <iframe data-src="apps/sem-nome/rabiscos/index.html?v=2" title="Animação de rabiscos" tabindex="-1" loading="lazy"></iframe>
+</div>
+<div class="diary-day-six-background" id="diaryDaySixBackground" aria-hidden="true">
+    <video id="diaryDaySixVideo" muted playsinline preload="none"></video>
+</div>
+<div class="stage">
+    <div class="device" id="device">
+
+        <span class="device__key device__key--vol-up" data-action="volume-up" title="Volume +"></span>
+        <span class="device__key device__key--vol-down" data-action="volume-down" title="Volume −"></span>
+        <span class="device__key device__key--power" data-action="power" title="Liga / desliga"></span>
+
+        <span class="device__port" id="device-port" aria-hidden="true"></span>
+
+        <div class="cable" id="cable" aria-hidden="true">
+            <svg class="cable__line" viewBox="0 0 24 200" preserveAspectRatio="none">
+                <path d="M12 0 V200"></path>
+            </svg>
+            <span class="cable__plug"></span>
+        </div>
+
+        <div class="screen" id="screen">
+
+
+            <div class="charge" aria-hidden="true">
+                <div class="charge__gauge">
+                    <div class="charge__battery">
+                        <span class="charge__tip"></span>
+                        <div class="charge__cell"><span class="charge__fill"></span></div>
+                    </div>
+                    <span class="charge__pct" id="charge-pct">0%</span>
+                </div>
+                <p class="charge__status">carregando<span class="charge__dots" aria-hidden="true"><span></span><span></span><span></span></span></p>
+                <div class="charge__meta">
+                    <p class="charge__slow">carga completa</p>
+                    <p class="charge__note">iniciando sistema</p>
+                </div>
+            </div>
+
+            <div class="screen__glitch" aria-hidden="true">
+                <span class="glitch__static"></span><span class="glitch__bars"></span>
+                <span class="glitch__slice glitch__slice--1"></span><span class="glitch__slice glitch__slice--2"></span>
+                <span class="glitch__slice glitch__slice--3"></span><span class="glitch__slice glitch__slice--4"></span>
+                <span class="glitch__roll"></span><span class="glitch__tear"></span>
+            </div>
+
+            <div class="screen__texto" id="screen-texto" aria-hidden="true">
+                <img class="screen__texto-img" id="screen-texto-img" src="assets/img/texto1.webp" alt="">
+            </div>
+
+
+            <div class="wallpaper">
+                <div class="wallpaper__grid"></div>
+            </div>
+
+
+            <main class="home" id="home">
+                <div class="home__viewport" id="homeViewport">
+                    <div class="home__pages" id="homePages">
+                        <section class="home__page is-active" id="homePage0" role="tabpanel" aria-labelledby="homeTab0" aria-hidden="false">
+                            <div class="home__widgets" id="homeWidgetsPage0" aria-label="Widgets da tela inicial">
+                                <section class="home-widget home-widget--clock" data-widget="clock" aria-label="Relógio e data">
+                                    <span class="home-widget__eyebrow">Agora</span>
+                                    <time class="home-clock__time" id="homeClock"><span class="home-clock__hours">00</span><span class="home-clock__separator">:</span><span class="home-clock__minutes">00</span></time>
+                                    <time class="home-clock__date" id="homeDate"></time>
+                                    <button class="home-widget__resize" type="button" aria-label="Redimensionar widget do relógio"></button>
+                                </section>
+
+                                <section class="home-widget home-widget--weather" data-widget="weather" aria-label="Previsão do tempo: nublado com chuva, 20 graus">
+                                    <span class="home-widget__eyebrow">Clima de hoje</span>
+                                    <div class="home-weather__main">
+                                        <svg class="home-weather__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M20 16.2A4.5 4.5 0 0 0 18.5 7h-1.1A7 7 0 1 0 4 15.25"/>
+                                            <path d="M8 16v2M8 22v1M16 16v2M16 22v1M12 18v2"/>
+                                        </svg>
+                                        <strong class="home-weather__temperature">20°</strong>
+                                    </div>
+                                    <span class="home-weather__condition">Nublado com chuva</span>
+                                    <button class="home-widget__resize" type="button" aria-label="Redimensionar widget do clima"></button>
+                                </section>
+                            </div>
+                            <div class="home__grid" id="homeGrid"></div>
+                        </section>
+
+                        <section class="home__page" id="homePage1" role="tabpanel" aria-labelledby="homeTab1" aria-hidden="true">
+                            <div class="home__widgets" id="homeWidgetsPage1" aria-label="Widgets da tela inicial"></div>
+                            <div class="home__grid" id="homeGridSecondary"></div>
+                        </section>
+                    </div>
+                </div>
+                <div class="home__dots" id="homeDots" role="tablist" aria-label="Páginas da tela inicial">
+                    <button class="home__dot is-active" id="homeTab0" type="button" role="tab" data-action="home-page" data-page="0" aria-label="Página 1" aria-selected="true" aria-controls="homePage0"></button>
+                    <button class="home__dot" id="homeTab1" type="button" role="tab" data-action="home-page" data-page="1" aria-label="Página 2" aria-selected="false" aria-controls="homePage1"></button>
+                </div>
+
+                <div class="home__dock" id="homeDock" role="toolbar" aria-label="Aplicativos favoritos"></div>
+                <button class="home__edit-done" id="homeEditDone" type="button" data-action="finish-home-edit" hidden>Concluído</button>
+
+            </main>
+
+
+            <div class="app-layer" id="appLayer"></div>
+            <div class="diary-screen-break" id="diaryScreenBreak" aria-hidden="true">
+                <canvas id="diaryScreenStatic"></canvas>
+                <canvas class="diary-screen-particles" id="diaryScreenParticles"></canvas>
+                <div class="diary-screen-fragments" id="diaryScreenFragments"></div>
+                <svg id="diaryScreenFractureSvg" viewBox="0 0 1000 1600" preserveAspectRatio="none">
+                    <g id="diaryScreenOutlines"></g>
+                    <g id="diaryScreenCutLines"></g>
+                </svg>
+            </div>
+            <div class="secret-install" id="secretInstall" aria-hidden="true"></div>
+            <div class="diary-test-popup" id="diaryTestPopup" hidden role="dialog" aria-modal="true" aria-labelledby="diaryTestTitle">
+                <div class="diary-test-popup__card diary-terminal">
+                    <div class="diary-terminal__titlebar">
+                        <span class="diary-terminal__appicon">C:\</span>
+                        <span class="diary-terminal__windowtitle" id="diaryTestTitle" tabindex="-1">Prompt de Comando</span>
+                        <span class="diary-terminal__windowcontrols"><i aria-hidden="true">−</i><i aria-hidden="true">□</i><button class="diary-terminal__close" id="diaryTerminalClose" type="button" aria-label="Fechar CMD" disabled>×</button></span>
+                    </div>
+                    <div class="diary-terminal__menubar" aria-hidden="true">Arquivo&nbsp;&nbsp; Editar&nbsp;&nbsp; Exibir&nbsp;&nbsp; Ajuda</div>
+                    <div class="diary-terminal__body">
+                        <div class="diary-terminal__output" id="diaryTerminalOutput" aria-live="off"></div>
+                        <div class="diary-terminal__options" id="diaryTerminalOptions" hidden>
+                            <button class="diary-test-popup__button" id="diaryTestContinue" type="button" aria-label="Continuar"><span class="diary-test-popup__button-art" aria-hidden="true">+------------------+
+|    Continuar     |
++------------------+</span><span class="diary-test-popup__button-label" aria-hidden="true">Continuar</span></button>
+                            <button class="diary-test-popup__button" id="diaryTestBack" type="button" aria-label="Voltar"><span class="diary-test-popup__button-art" aria-hidden="true">+------------------+
+|      Voltar      |
++------------------+</span><span class="diary-test-popup__button-label" aria-hidden="true">Voltar</span></button>
+                        </div>
+                        <button class="diary-test-popup__button diary-terminal__retry" id="diaryMediaLoadingRetry" type="button" hidden>+----------------------+
+|  Tentar novamente    |
++----------------------+</button>
+                    </div>
+                </div>
+            </div>
+
+
+
+
+
+            <div class="recents" id="recents" data-action="close-recents">
+                <div class="recents__head">Recentes</div>
+            </div>
+            <div class="recents-rail-layer" id="recentsRailLayer">
+                <div class="recents__rail" id="recentsRail"></div>
+            </div>
+
+
+            <div class="shade" id="shade">
+                <div class="shade__grip" data-action="toggle-shade"></div>
+                <div class="shade__head">
+                    <span>Notificações</span>
+                    <button class="shade__head-action" data-action="clear-notes">Limpar tudo</button>
+                </div>
+                <div class="shade__list" id="noteList"></div>
+                <div class="shade__foot">
+
+
+
+
+                    <span>Morajo</span>
+                    <span class="shade__foot-dot"></span>
+                    <span id="noteCount">0 alertas</span>
+                </div>
+            </div>
+
+
+
+
+
+
+            <div class="lock is-locked" id="lock">
+
+                <div class="lock__rest">
+                    <div class="lock__head">
+                        <div class="lock__time" id="lockClock">00:00</div>
+                        <div class="lock__date" id="lockDate"></div>
+                    </div>
+
+                    <div class="lock__list" id="lockList"></div>
+
+                    <button class="lock__handle" data-action="lock-passcode" type="button">
+                        <i data-icon="chevron-up"></i>
+                        <span>deslize para cima</span>
+                    </button>
+                </div>
+
+                <div class="lock__code" id="lockCode">
+                    <p class="lock__code-title">desenhe o padrão</p>
+
+                    <div class="lock__pad" id="lockPad">
+                        <svg class="lock__svg" viewBox="0 0 300 300" aria-hidden="true">
+                            <g class="lock__grid"></g>
+                            <path class="lock__fill" id="lockFill"></path>
+                            <path class="lock__line" id="lockLine"></path>
+                        </svg>
+                    </div>
+
+                    <p class="lock__hint" id="lockHint"></p>
+
+                    <div class="lock__sos-row">
+                        <button class="lock__sos" data-action="open-keypad" type="button">
+                            <i data-icon="phone"></i>
+                            <span>Emergência</span>
+                        </button>
+                    </div>
+                </div>
+
+
+                <div class="keypad" id="keypad">
+                    <div class="keypad__head">
+                        <button class="keypad__close" data-action="keypad-close" aria-label="Fechar">
+                            <i data-icon="close"></i>
+                        </button>
+                        <span class="keypad__title">Emergência</span>
+                    </div>
+
+                    <div class="keypad__screen" id="keypadScreen">—</div>
+
+                    <p class="keypad__note" id="keypadNote"></p>
+
+                    <div class="keypad__keys">
+                        <button class="keypad__key" data-action="keypad-digit" data-digit="1"><span>1</span><small></small></button>
+                        <button class="keypad__key" data-action="keypad-digit" data-digit="2"><span>2</span><small>abc</small></button>
+                        <button class="keypad__key" data-action="keypad-digit" data-digit="3"><span>3</span><small>def</small></button>
+                        <button class="keypad__key" data-action="keypad-digit" data-digit="4"><span>4</span><small>ghi</small></button>
+                        <button class="keypad__key" data-action="keypad-digit" data-digit="5"><span>5</span><small>jkl</small></button>
+                        <button class="keypad__key" data-action="keypad-digit" data-digit="6"><span>6</span><small>mno</small></button>
+                        <button class="keypad__key" data-action="keypad-digit" data-digit="7"><span>7</span><small>pqrs</small></button>
+                        <button class="keypad__key" data-action="keypad-digit" data-digit="8"><span>8</span><small>tuv</small></button>
+                        <button class="keypad__key" data-action="keypad-digit" data-digit="9"><span>9</span><small>wxyz</small></button>
+                        <button class="keypad__key" data-action="keypad-back" aria-label="Apagar">
+                            <i data-icon="backspace"></i>
+                        </button>
+                        <button class="keypad__key" data-action="keypad-digit" data-digit="0"><span>0</span><small></small></button>
+                        <button class="keypad__key" data-action="keypad-digit" data-digit="#"><span>#</span><small></small></button>
+                    </div>
+
+                    <button class="keypad__call" data-action="keypad-call">
+                        <i data-icon="phone"></i>
+                        <span>Chamar</span>
+                    </button>
+                </div>
+            </div>
+
+
+            <div class="toast" id="toast" data-action="open-toast">
+                <div class="toast__icon" id="toastIcon"><i data-icon="chat"></i></div>
+                <div class="toast__body">
+                    <div class="toast__title" id="toastTitle">Mensagens</div>
+                    <div class="toast__text" id="toastText"></div>
+                </div>
+            </div>
+
+
+
+
+            <div class="pull-zone" id="pullZone" data-action="toggle-shade"></div>
+
+
+            <header class="status-bar" id="statusBar" data-action="toggle-shade">
+                <div class="status-bar__side status-bar__side--left">
+                    <span class="status-bar__clock" id="clock">00:00</span>
+                    <div class="status-bar__notes" id="statusNotes"></div>
+                </div>
+                <div class="status-bar__side status-bar__side--right">
+                    <div class="status-bar__icons" id="statusIcons"></div>
+                </div>
+            </header>
+
+            <div class="island" id="island"><span class="island__lens"></span></div>
+
+
+
+
+
+            <div class="dim" id="dim"></div>
+
+
+            <nav class="nav-bar" id="navBar">
+                <div class="nav-bar__row">
+                    <button class="nav-btn" data-action="back" aria-label="Voltar"><i data-icon="back"></i></button>
+                    <button class="nav-btn" data-action="home" aria-label="Início"><i data-icon="home"></i></button>
+                    <button class="nav-btn" data-action="recents" aria-label="Recentes"><i data-icon="recents"></i></button>
+                </div>
+            </nav>
+
+
+            <div class="volume-hud" id="volumeHud" hidden>
+                <i data-icon="volume"></i>
+                <div class="volume-hud__track"><div class="volume-hud__fill" id="volumeFill"></div></div>
+            </div>
+
+
+            <div class="call call--in" id="callIn">
+                <div class="call__avatar" id="callInAvatar">👁️</div>
+                <div class="call__kind">Chamada de voz</div>
+                <div class="call__name" id="callInName">Número desconhecido</div>
+                <div class="call__actions">
+                    <button class="call-btn call-btn--decline" data-action="decline-call" aria-label="Recusar"><i data-icon="decline"></i></button>
+                    <button class="call-btn call-btn--accept" data-action="accept-call" aria-label="Atender"><i data-icon="accept"></i></button>
+                </div>
+            </div>
+
+
+            <div class="call call--active" id="callActive">
+                <div class="call__avatar" id="callActiveAvatar">👁️</div>
+                <div class="call__name" id="callActiveName">Número desconhecido</div>
+                <div class="call__timer" id="callTimer">00:00</div>
+                <div class="call__wave"><span></span><span></span><span></span><span></span><span></span></div>
+                <div class="call__actions">
+                    <button class="call-btn call-btn--decline" id="callEndButton" data-action="end-call" aria-label="Desligar"><i data-icon="decline"></i></button>
+                </div>
+            </div>
+
+
+            <div class="call call--sos" id="callSos">
+                <div class="call__avatar">
+                    <span id="sosInitial">—</span>
+                </div>
+
+                <p class="call__kind" id="sosKind">chamando</p>
+                <p class="call__name" id="sosName">—</p>
+                <p class="call__service" id="sosNumber">—</p>
+
+                <div class="call__wave" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span><span></span>
+                </div>
+
+                <p class="call__timer" id="sosTimer"></p>
+
+                <div class="call__actions">
+                    <button class="call-btn call-btn--decline" data-action="call-hangup" type="button" aria-label="Desligar">
+                        <i data-icon="decline"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="call__static" id="callStatic" hidden>
+                <div>[ ESTÁTICA ]</div>
+                <div>E L E S&nbsp;&nbsp;E S T Ã O&nbsp;&nbsp;A Q U I</div>
+                <small>ligação encerrada</small>
+            </div>
+
+
+            <div class="screen-off" id="screenOff" hidden>
+                <div class="screen-off__clock" id="offClock">00:00</div>
+                <div class="screen-off__hint">pressione o botão lateral</div>
+            </div>
+
+
+            <div class="screen__layer screen__pixels"></div>
+            <div class="screen__layer screen__scanlines"></div>
+            <div class="screen__layer screen__vignette"></div>
+            <div class="boot-flash"></div>
+            <div class="boot-logo">Algorithomus</div>
+
+            <div class="boot-progress" id="bootProgress" aria-hidden="true">
+                <p class="boot-progress__label">inicializando o celular<span class="boot-progress__dots" aria-hidden="true"><span></span><span></span><span></span></span></p>
+                <div class="boot-progress__track" role="progressbar" aria-label="Inicialização do celular" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="boot-progress__fill"></span></div>
+                <p class="boot-progress__step" id="bootStep" aria-live="polite">preparando mídias e aplicativos</p>
+                <p class="boot-progress__percent" id="bootProgressPct">0%</p>
+                <button class="boot-progress__retry" id="bootRetry" type="button" hidden>Tentar novamente</button>
+            </div>
+
+            <div class="screen-black" id="screenBlack" aria-hidden="true"></div>
+            <div class="update" id="update" aria-hidden="true">
+                <div class="update__logo">Algorithomus</div>
+                <p class="update__title" id="updateTitle">atualizando sistema</p>
+                <div class="update__track"><span class="update__fill"></span></div>
+                <p class="update__pct" id="updatePct">--%</p>
+                <p class="update__note" id="updateNote">instalando arquivos</p>
+        </div>
+
+    </div>
+        <div class="device__burst" aria-hidden="true"></div>
+    </div>
+</div>
+
+<div class="device-smoke" id="deviceSmoke" aria-hidden="true" hidden></div>
+
+<div class="intro-white" id="intro-white" aria-hidden="true"></div>
+<div class="intro-whiteout" aria-hidden="true"></div>
+<div class="intro-site" aria-hidden="true"></div>
+<div class="intro-blink" aria-hidden="true"></div>
+
+<div class="intro-warn" id="intro-warn" role="dialog" aria-modal="true" aria-labelledby="intro-warn-title" aria-describedby="intro-warn-lead">
+    <div class="intro-warn__card">
+        <h1 class="intro-warn__title" id="intro-warn-title">Aviso</h1>
+        <p class="intro-warn__lead" id="intro-warn-lead">Esta página tem <strong>luzes piscantes</strong> e inversões de cor.</p>
+        <p class="intro-warn__body">Se você tem epilepsia fotossensível ou já teve crise, feche a página.</p>
+        <button class="intro-warn__btn" id="intro-warn-btn" type="button">Entendi</button>
+    </div>
+</div>
+
+<script src="js/compat.js?v=protected-dia6-4"></script>
+<script src="js/audio-format.js?v=protected-dia6-4"></script>
+<script src="js/sound.js?v=offline-fix1"></script>
+<script src="js/glitch.js?v=protected-dia6-4"></script>
+<script src="js/intro/steps.js?v=protected-dia6-4"></script>
+<script src="js/intro/effects.js?v=protected-dia6-4"></script>
+<script src="js/intro/index.js?v=protected-dia6-4"></script>
+<script src="js/charge.js?v=protected-dia6-4"></script>
+<script src="js/config.js?v=offline-fix1"></script>
+<script src="js/emergency-config.js?v=protected-dia6-4"></script>
+<script src="js/icons.js?v=protected-dia6-4"></script>
+<script src="js/data/scenario.js?v=protected-dia6-4"></script>
+<script src="js/core/dom.js?v=protected-dia6-4"></script>
+<script src="js/core/bridge.js?v=protected-dia6-4"></script>
+<script src="js/core/wifi-puzzle.js?v=protected-dia6-4"></script>
+<script src="js/core/apps.js?v=protected-dia6-4"></script>
+<script src="js/core/slider.js?v=protected-dia6-4"></script>
+<script src="js/core/snapshot.js?v=protected-dia6-4"></script>
+<script src="js/core/device.js?v=protected-dia6-4"></script>
+<script src="js/core/smoke.js?v=protected-dia6-4"></script>
+<script src="js/core/overload.js?v=protected-dia6-4"></script>
+<script src="js/core/statusbar.js?v=protected-dia6-4"></script>
+<script src="js/core/display.js?v=protected-dia6-4"></script>
+<script src="js/core/system-bars.js?v=protected-dia6-4"></script>
+<script src="js/core/wallpaper.js?v=protected-dia6-4"></script>
+<script src="js/core/notifications.js?v=protected-dia6-4"></script>
+<script src="js/core/network.js?v=protected-dia6-4"></script>
+<script src="js/core/calls.js?v=protected-dia6-4"></script>
+<script src="js/core/calls/decoder.js?v=protected-dia6-4"></script>
+<script src="js/core/calls/effects.js?v=protected-dia6-4"></script>
+<script src="js/core/calls/index.js?v=protected-dia6-4"></script>
+<script src="js/core/lock.js?v=protected-dia6-4"></script>
+<script src="js/core/update.js?v=protected-dia6-4"></script>
+<script src="js/core/navigation.js?v=protected-dia6-4"></script>
+<script src="js/core/story.js?v=protected-dia6-4"></script>
+<script src="js/core/home-layout.js?v=protected-dia6-4"></script>
+<script src="js/core/secret-install.js?v=protected-dia6-4"></script>
+<script src="js/core/diary-test.js?v=protected-dia6-4"></script>
+<script src="js/core/boot-loader.js?v=offline-fix1"></script>
+<script src="js/main.js?v=offline-fix1"></script>
+<script src="js/engine.js?v=1"></script>
+</body>
+</html>
