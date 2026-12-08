@@ -197,6 +197,28 @@ class MainActivity : android.app.Activity() {
                     if (localMode && hasValidatedInternet()) reconnectButton.visibility = View.VISIBLE
                 }
             }
+
+            // O Wi-Fi pode continuar conectado mesmo quando o Android perde
+            // a validação de acesso à internet (ícone de exclamação).
+            // Como este callback acompanha a rede padrão, só reagimos a ela.
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                runOnUiThread {
+                    if (network != connectivityManager.activeNetwork) return@runOnUiThread
+                    val internetValidated =
+                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+
+                    if (internetValidated) {
+                        // Não interrompe o conteúdo offline: oferece reconexão manual.
+                        if (localMode) reconnectButton.visibility = View.VISIBLE
+                    } else {
+                        // A rede segue conectada, mas não tem internet validada.
+                        if (!localMode) loadLocal()
+                        else reconnectButton.visibility = View.GONE
+                    }
+                }
+            }
+
             override fun onLost(network: Network) {
                 runOnUiThread {
                     if (!hasValidatedInternet() && !localMode) loadLocal()
