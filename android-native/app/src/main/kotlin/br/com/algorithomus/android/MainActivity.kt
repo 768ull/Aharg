@@ -171,7 +171,7 @@ class MainActivity : android.app.Activity() {
                   '.device__key { touch-action: manipulation !important; -webkit-tap-highlight-color: transparent !important; -webkit-user-select: none !important; user-select: none !important; pointer-events: auto !important; }',
                   '.device__key::before { content: ""; position: absolute; top: -5px; bottom: -5px; left: -20px; width: 42px; border-radius: 12px; background: transparent; pointer-events: auto; }',
                   '.device__key--power::before { left: auto; right: -20px; }'
-                ].join('\\n');
+                ].join(' ');
                 (document.head || document.documentElement).appendChild(touchFix);
               }
             })();
