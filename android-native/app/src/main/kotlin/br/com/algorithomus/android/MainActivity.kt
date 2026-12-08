@@ -343,8 +343,56 @@ class MainActivity : android.app.Activity() {
                   targetWin.document.dispatchEvent(ev);
                 } catch (_) {}
               };
+              var patternCursor = {row:1,col:1,drawing:false};
+              var handleLockPattern = function(event, sourceWin) {
+                if (sourceWin !== window || event.type !== 'keydown') return false;
+                var pad=document.getElementById('lockPad');
+                if(!visible(pad) || !/^Arrow(Left|Right|Up|Down)$/.test(event.key) && event.key!=='Enter') return false;
+                var dots=Array.from(pad.querySelectorAll('circle')).map(function(dot) {
+                  var r=dot.getBoundingClientRect();
+                  return {el:dot,x:r.left+r.width/2,y:r.top+r.height/2};
+                }).filter(function(dot){return dot.x>0&&dot.y>0;});
+                dots.sort(function(a,b){return a.y-b.y||a.x-b.x;});
+                var index=patternCursor.row*3+patternCursor.col;
+                var point=dots.length>=9 ? dots[index] : null;
+                var rect=pad.getBoundingClientRect();
+                var x=point?point.x:rect.left+rect.width*(0.1666667+patternCursor.col*0.3333333);
+                var y=point?point.y:rect.top+rect.height*(0.1666667+patternCursor.row*0.3333333);
+                var sendPointer=function(type,px,py) {
+                  try {
+                    pad.dispatchEvent(new PointerEvent(type,{
+                      bubbles:true,cancelable:true,composed:true,pointerId:1,pointerType:'mouse',
+                      isPrimary:true,button:0,buttons:type==='pointerup'?0:1,clientX:px,clientY:py
+                    }));
+                  } catch (_) {}
+                };
+                if(event.key==='Enter') {
+                  event.preventDefault();event.stopImmediatePropagation();
+                  if(!patternCursor.drawing) {
+                    patternCursor.drawing=true;
+                    sendPointer('pointerdown',x,y);
+                  } else {
+                    sendPointer('pointerup',x,y);
+                    patternCursor.drawing=false;
+                    patternCursor.row=1;patternCursor.col=1;
+                  }
+                  return true;
+                }
+                event.preventDefault();event.stopImmediatePropagation();
+                if(event.key==='ArrowLeft') patternCursor.col=Math.max(0,patternCursor.col-1);
+                if(event.key==='ArrowRight') patternCursor.col=Math.min(2,patternCursor.col+1);
+                if(event.key==='ArrowUp') patternCursor.row=Math.max(0,patternCursor.row-1);
+                if(event.key==='ArrowDown') patternCursor.row=Math.min(2,patternCursor.row+1);
+                var nextIndex=patternCursor.row*3+patternCursor.col;
+                var nextPoint=dots.length>=9?dots[nextIndex]:null;
+                var nx=nextPoint?nextPoint.x:rect.left+rect.width*(0.1666667+patternCursor.col*0.3333333);
+                var ny=nextPoint?nextPoint.y:rect.top+rect.height*(0.1666667+patternCursor.row*0.3333333);
+                if(patternCursor.drawing) sendPointer('pointermove',nx,ny);
+                return true;
+              };
               var handleKey = function(event, sourceWin) {
                 sourceWin=sourceWin || window;
+                if (handleLockPattern(event,sourceWin)) return;
                 if (event.__algorithomusHandled || isTextEntry(event.target)) return;
                 var game=isGameContext(sourceWin);
                 if (game) {
