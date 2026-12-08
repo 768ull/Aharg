@@ -57,9 +57,10 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             value="$(printenv "$name" || true)"
             if [ -z "$value" ]; then
               echo "::error::GitHub Actions secret $name is missing."
@@ -78,7 +79,7 @@ jobs:
           public class VerifyPrivateKey {
               public static void main(String[] args) throws Exception {
                   String storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD");
-                  // The generated JKS uses one password for the store and private key.
+                  String keyPassword = System.getenv("ANDROID_KEY_PASSWORD");
                   KeyStore store = KeyStore.getInstance("JKS");
                   try (FileInputStream in = new FileInputStream(args[0])) {
                       store.load(in, storePassword.toCharArray());
@@ -86,7 +87,7 @@ jobs:
                   if (!store.containsAlias(args[1])) {
                       throw new IllegalStateException("ANDROID_KEY_ALIAS não existe no keystore.");
                   }
-                  Key key = store.getKey(args[1], storePassword.toCharArray());
+                  Key key = store.getKey(args[1], keyPassword.toCharArray());
                   if (!(key instanceof java.security.PrivateKey)) {
                       throw new IllegalStateException("A senha do keystore não recupera a chave privada; confira o arquivo base64 e a senha do keystore.");
                   }
@@ -105,7 +106,7 @@ jobs:
             --ks "$KEYSTORE" \
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
-            --key-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
