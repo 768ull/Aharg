@@ -100,7 +100,7 @@ jobs:
 
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           UNSIGNED="android-native/app/build/outputs/apk/release/app-release-unsigned.apk"
-          APK="android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.2.apk"
+          APK="android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.3.apk"
           test -s "$UNSIGNED"
           "$BUILD_TOOLS/apksigner" sign \
             --ks "$KEYSTORE" \
@@ -127,8 +127,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          RELEASE_TAG="Android-APK-1.0.2"
-          RELEASE_TITLE="Algorithomus Android APK 1.0.2"
+          RELEASE_TAG="Android-APK-1.0.3"
+          RELEASE_TITLE="Algorithomus Android APK 1.0.3"
 
           # Publish this APK version in its own release entry.
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -140,7 +140,7 @@ jobs:
             gh release create "$RELEASE_TAG" "$APK" "$APK.idsig" \
               --repo "$GITHUB_REPOSITORY" \
               --title "$RELEASE_TITLE" \
-              --notes "Melhoria da detecção de perda e retorno da internet validada no Wi-Fi, alternando para os arquivos offline integrados sem depender de desconexão física da rede. Os APKs anteriores permanecem disponíveis nas Releases anteriores." \
+              --notes "Suporte a mouse e rodinha, teclado físico e controles de console por USB OTG ou Bluetooth; navegação pelos aplicativos e comandos dedicados aos jogos de cobrinha e Tetris. Mantém também a alternância automática entre servidor e arquivos offline. As versões anteriores permanecem disponíveis." \
               --prerelease --target "$GITHUB_SHA"
           fi
 
@@ -152,7 +152,7 @@ jobs:
         with:
           name: Algorithomus-Android-Native-1.0.2
           path: |
-            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.2.apk
-            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.2.apk.idsig
+            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.3.apk
+            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.3.apk.idsig
           if-no-files-found: error
           retention-days: 30
