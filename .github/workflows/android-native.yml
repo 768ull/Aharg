@@ -1,0 +1,103 @@
+name: Build Algorithomus Android Native APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: algorithomus-native-apk
+  cancel-in-progress: false
+jobs:
+  build:
+    name: Build, verify and publish native APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Install latest JDK 27
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '27'
+      - name: Install Gradle 9.9.3
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.3'
+      - name: Install Android SDK 37
+        uses: android-actions/setup-android@v3
+      - name: Install SDK platform and build tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-37" "build-tools;36.0.0"
+      - name: Download original prerelease packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/algorithomus-release"
+          gh release download Android --repo "$GITHUB_REPOSITORY" \
+            --pattern "Algorithomus.Copy.Copy.html" \
+            --pattern "New.Folder.zip" \
+            --pattern "New.Folder.1.1.zip" \
+            --dir "$RUNNER_TEMP/algorithomus-release"
+          ls -lah "$RUNNER_TEMP/algorithomus-release"
+      - name: Prepare embedded media and verify offline files
+        env:
+          ALG_RELEASE_INPUT: ${{ runner.temp }}/algorithomus-release
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          python tools/prepare_release_assets.py
+      - name: Build native release APK
+        run: gradle --no-daemon --stacktrace :app:assembleRelease
+      - name: Sign APK with V1, V2, V3 and V4
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            value="$(printenv "$name" || true)"
+            if [ -z "$value" ]; then
+              echo "::error::GitHub Actions secret $name is missing."
+              exit 1
+            fi
+          done
+          KEYSTORE="$RUNNER_TEMP/algorithomus-upload.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
+          APK="app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk"
+          test -s "$UNSIGNED"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$KEYSTORE" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --v4-signing-enabled true \
+            --out "$APK" "$UNSIGNED"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-verify.txt"
+          grep -q "Verified using v1 scheme (JAR signing): true" "$RUNNER_TEMP/apk-verify.txt"
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apk-verify.txt"
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/apk-verify.txt"
+          test -s "$APK.idsig"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+      - name: Upload APK and V4 idsig to Android prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload Android "$APK" "$APK.idsig" --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Save APK build outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Algorithomus-Android-Native-1.0.0
+          path: |
+            app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk
+            app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.0.apk.idsig
+          if-no-files-found: error
+          retention-days: 30
