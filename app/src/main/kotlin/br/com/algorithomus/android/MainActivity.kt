@@ -1,0 +1,238 @@
+package br.com.algorithomus.android
+
+import android.app.DownloadManager
+import android.content.Context
+import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.view.Gravity
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.DownloadListener
+import android.webkit.SslErrorHandler
+import android.webkit.URLUtil
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewFeature
+
+class MainActivity : android.app.Activity() {
+    companion object {
+        private const val REMOTE_URL = "https://algorithomus.com.br/"
+        private const val LOCAL_URL = "https://appassets.androidplatform.net/assets/www/index.html"
+        private const val OFFLINE_URL = "https://appassets.androidplatform.net/assets/www/offline.html"
+    }
+
+    private lateinit var webView: WebView
+    private lateinit var reconnectButton: Button
+    private lateinit var connectivityManager: ConnectivityManager
+    private lateinit var assetLoader: WebViewAssetLoader
+    private var localMode = false
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enterImmersiveMode()
+        connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); fitsSystemWindows = false }
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            fitsSystemWindows = false
+        }
+        root.addView(webView, FrameLayout.LayoutParams(-1, -1))
+        reconnectButton = Button(this).apply {
+            text = "Conectar ao servidor"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(24, 137, 126))
+            visibility = View.GONE
+            setOnClickListener { loadRemote() }
+        }
+        root.addView(reconnectButton, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        ).apply { bottomMargin = (20 * resources.displayMetrics.density).toInt() })
+        setContentView(root)
+
+        configureWebView()
+        registerConnectivityCallback()
+        if (savedInstanceState != null && webView.restoreState(savedInstanceState) != null) {
+            localMode = webView.url?.startsWith("https://appassets.androidplatform.net/") == true
+        } else if (hasValidatedInternet()) loadRemote() else loadLocal()
+    }
+
+    private fun configureWebView() {
+        val settings = webView.settings
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.databaseEnabled = true
+        settings.loadsImagesAutomatically = true
+        settings.mediaPlaybackRequiresUserGesture = false
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = false
+        settings.setSupportZoom(false)
+        settings.builtInZoomControls = false
+        settings.displayZoomControls = false
+        settings.javaScriptCanOpenWindowsAutomatically = true
+        settings.setSupportMultipleWindows(false)
+        settings.cacheMode = WebSettings.LOAD_DEFAULT
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        settings.allowFileAccess = false
+        settings.allowContentAccess = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) settings.safeBrowsingEnabled = true
+        settings.userAgentString = settings.userAgentString + " AlgorithomusAndroid/1.0"
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false)
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                assetLoader.shouldInterceptRequest(request.url)
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = false
+
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                reconnectButton.visibility = if (localMode && hasValidatedInternet()) View.VISIBLE else View.GONE
+                applyViewportFix()
+                enterImmersiveMode()
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                super.onReceivedError(view, request, error)
+                if (request.isForMainFrame && !localMode) loadLocal()
+                else if (request.isForMainFrame) view.loadUrl(OFFLINE_URL)
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                super.onReceivedHttpError(view, request, response)
+                if (request.isForMainFrame && !localMode && response.statusCode >= 500) loadLocal()
+            }
+
+            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                handler.cancel()
+                if (!localMode) loadLocal()
+            }
+        }
+        webView.webChromeClient = WebChromeClient()
+        webView.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
+            startDownload(url, userAgent, disposition, mimeType)
+        })
+        WebView.setWebContentsDebuggingEnabled(false)
+    }
+
+    private fun applyViewportFix() {
+        val script = """
+            (function() {
+              var viewport = document.querySelector('meta[name="viewport"]');
+              if (viewport && !/viewport-fit\s*=\s*cover/i.test(viewport.content)) viewport.content += ',viewport-fit=cover';
+              document.documentElement.style.width = '100%';
+              if (document.body) document.body.style.width = '100%';
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
+    }
+
+    private fun loadRemote() { localMode = false; reconnectButton.visibility = View.GONE; webView.loadUrl(REMOTE_URL) }
+    private fun loadLocal() { localMode = true; webView.loadUrl(LOCAL_URL) }
+
+    private fun hasValidatedInternet(): Boolean {
+        val network = connectivityManager.activeNetwork ?: return false
+        val caps = connectivityManager.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun registerConnectivityCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { runOnUiThread { if (localMode) reconnectButton.visibility = View.VISIBLE } }
+            override fun onLost(network: Network) { runOnUiThread { if (localMode) reconnectButton.visibility = View.GONE } }
+        }
+        networkCallback = callback
+        try { connectivityManager.registerDefaultNetworkCallback(callback) } catch (_: Exception) { networkCallback = null }
+    }
+
+    private fun startDownload(url: String, userAgent: String, disposition: String, mimeType: String) {
+        try {
+            val filename = URLUtil.guessFileName(url, disposition, mimeType)
+            val request = DownloadManager.Request(Uri.parse(url))
+                .setTitle(filename)
+                .setDescription("Baixando arquivo do Algorithomus")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
+                .addRequestHeader("User-Agent", userAgent)
+            CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
+            (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+            Toast.makeText(this, "Download iniciado", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) { Toast.makeText(this, "Não foi possível iniciar o download", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun enterImmersiveMode() {
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val params = window.attributes
+            params.layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            window.attributes = params
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) enterImmersiveMode() }
+    override fun onSaveInstanceState(outState: Bundle) { webView.saveState(outState); super.onSaveInstanceState(outState) }
+
+    @Deprecated("Deprecated in Android, kept for WebView navigation compatibility")
+    override fun onBackPressed() {
+        if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        networkCallback?.let { try { connectivityManager.unregisterNetworkCallback(it) } catch (_: Exception) {} }
+        if (::webView.isInitialized) { webView.stopLoading(); webView.loadUrl("about:blank"); webView.removeAllViews(); webView.destroy() }
+        super.onDestroy()
+    }
+}
