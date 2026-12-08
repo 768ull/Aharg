@@ -27,7 +27,8 @@ def safe_path(name: str) -> Path | None:
     parts = [part for part in path.parts if part not in ("", ".")]
     return Path(*parts) if parts else None
 
-def merge_tree(src: Path, dst: Path, conflicts: dict[str, int]) -> None:
+def merge_tree(src: Path, dst: Path, conflicts: dict[str, int],
+               excluded_source_archives: dict[str, int]) -> None:
     if not src.is_dir():
         return
     for item in sorted(src.rglob("*")):
@@ -36,9 +37,20 @@ def merge_tree(src: Path, dst: Path, conflicts: dict[str, int]) -> None:
         rel = item.relative_to(src)
         if any(part in ("__MACOSX", ".git") for part in rel.parts) or item.name in (".DS_Store", "Thumbs.db"):
             continue
+        data = item.read_bytes()
+        # The uploaded ZIPs are build-time source containers. Their contents have
+        # already been extracted into the runtime tree; some source bundles also
+        # contain three renamed, byte-identical 50 MB copies of that same ZIP.
+        # Keep the extracted app files/media, but do not package root-level ZIP
+        # containers as downloadable app assets.
+        if (len(rel.parts) == 1 and len(data) > 10_000_000
+                and data.startswith(b"PK\\x03\\x04")
+                and item.suffix.lower() in (".apk", ".html", ".txt")):
+            excluded_source_archives[item.name] = len(data)
+            print(f"[pacote fonte não embutido] {item.name}: {len(data)} bytes; conteúdo já extraído")
+            continue
         target = dst / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        data = item.read_bytes()
         if target.is_file():
             previous = target.read_bytes()
             if digest(previous) == digest(data):
@@ -222,26 +234,92 @@ def find_missing(www: Path, html: str) -> list[str]:
                 missing.append(shown)
     return missing
 
+def _usable_icon(data: bytes) -> Image.Image | None:
+    try:
+        image = Image.open(io.BytesIO(data)).convert("RGBA")
+        sample = image.convert("RGB")
+        sample.thumbnail((64, 64))
+        extrema = sample.getextrema()
+        # Reject a blank/black placeholder instead of silently generating a black launcher icon.
+        if all(high - low <= 3 and high <= 8 for low, high in extrema):
+            return None
+        return image
+    except Exception:
+        return None
+
+
 def read_icon(www: Path) -> Image.Image:
+    # Prefer the original launcher artwork from the existing APK. The website's
+    # icon.webp in the captured bundle is a black placeholder, not the app icon.
+    if SOURCE_APK.is_file() and zipfile.is_zipfile(SOURCE_APK):
+        with zipfile.ZipFile(SOURCE_APK) as apk:
+            exact = (
+                "res/mipmap-nodpi-v4/app_icon_xxxhdpi",
+                "res/mipmap-nodpi-v4/splash_icon_xxxhdpi",
+            )
+            for name in exact:
+                try:
+                    image = _usable_icon(apk.read(name))
+                except KeyError:
+                    image = None
+                if image is not None:
+                    print(f"[ícone] Original recuperado de {SOURCE_APK.name}:{name}")
+                    return image
+
+            candidates = []
+            for name in apk.namelist():
+                lower = name.lower()
+                if not lower.startswith("res/") or not lower.endswith((".png", ".webp", ".jpg", ".jpeg")):
+                    continue
+                if not ("/mipmap" in lower or "/drawable" in lower):
+                    continue
+                base = PurePosixPath(lower).stem
+                if not any(token in base for token in ("ic_launcher", "app_icon", "launcher", "icon")):
+                    continue
+                if any(token in base for token in ("monochrome", "notification", "shortcut")):
+                    continue
+                image = _usable_icon(apk.read(name))
+                if image is None:
+                    continue
+                score = 0
+                if base in ("ic_launcher", "app_icon", "launcher_icon"):
+                    score += 100
+                if "ic_launcher" in base or "app_icon" in base:
+                    score += 60
+                if "round" in base:
+                    score -= 8
+                if "foreground" in base:
+                    score -= 15
+                if "xxxhdpi" in lower:
+                    score += 40
+                elif "xxhdpi" in lower:
+                    score += 30
+                elif "xhdpi" in lower:
+                    score += 20
+                elif "hdpi" in lower:
+                    score += 10
+                score += min(image.width * image.height // 10000, 30)
+                candidates.append((score, name, image))
+            if candidates:
+                _, name, image = max(candidates, key=lambda item: item[0])
+                print(f"[ícone] Original recuperado de {SOURCE_APK.name}:{name} ({image.width}x{image.height})")
+                return image
+
     for name in ("assets/img/icon.webp", "assets/img/icon.png", "assets/img/icon.jpg", "assets/img/icon.jpeg"):
         candidate = www / name
         if candidate.is_file():
-            return Image.open(candidate).convert("RGBA")
-    if SOURCE_APK.is_file() and zipfile.is_zipfile(SOURCE_APK):
-        with zipfile.ZipFile(SOURCE_APK) as apk:
-            for name in ("res/mipmap-nodpi-v4/app_icon_xxxhdpi", "res/mipmap-nodpi-v4/splash_icon_xxxhdpi"):
-                try:
-                    return Image.open(io.BytesIO(apk.read(name))).convert("RGBA")
-                except KeyError:
-                    pass
-    raise RuntimeError("Ícone oficial não encontrado no pacote ou nos arquivos extraídos.")
+            image = _usable_icon(candidate.read_bytes())
+            if image is not None:
+                print(f"[ícone] Usando imagem local não vazia: {candidate}")
+                return image
+    raise RuntimeError("Ícone oficial colorido não encontrado; o build foi interrompido para não gerar outro ícone preto.")
 
 def write_icons(www: Path) -> None:
     image = read_icon(www)
     web_icon = www / "assets/img/icon.webp"
     web_icon.parent.mkdir(parents=True, exist_ok=True)
-    if not web_icon.is_file():
-        image.save(web_icon, "WEBP", quality=95, method=6)
+    # Replace the black placeholder in the captured web bundle with the verified original icon.
+    image.save(web_icon, "WEBP", quality=95, method=6)
     res = ROOT / "app/src/main/res"
     foreground_dir = res / "drawable-nodpi"
     foreground_dir.mkdir(parents=True, exist_ok=True)
@@ -279,6 +357,7 @@ def main() -> None:
         merged.mkdir()
         candidates: list[tuple[str, bytes]] = []
         conflicts: dict[str, int] = {}
+        excluded_source_archives: dict[str, int] = {}
         if SOURCE_HTML.is_file():
             candidates.append((SOURCE_HTML.name, SOURCE_HTML.read_bytes()))
         captured = INPUT / "Algorithomus.Copy.Copy.html"
@@ -291,7 +370,7 @@ def main() -> None:
             extracted = temp / archive.stem.replace(".", "_")
             extract_zip(archive, extracted)
             root = find_root(extracted)
-            merge_tree(root, merged, conflicts)
+            merge_tree(root, merged, conflicts, excluded_source_archives)
             for page in root.rglob("*"):
                 if page.is_file() and page.suffix.lower() in (".html", ".htm"):
                     candidates.append((f"{archive.name}:{page.relative_to(root)}", page.read_bytes()))
@@ -320,7 +399,10 @@ def main() -> None:
         size = sum(p.stat().st_size for p in WWW.rglob("*") if p.is_file())
         print(f"[offline completo] {count} arquivos; {size} bytes")
         print(f"[deduplicação] {len(conflicts)} caminhos tiveram versões diferentes; pacote 1.1 prevaleceu.")
-        print("[OK] arquivos essenciais, ícone e referências HTML/CSS conferidos.")
+        if excluded_source_archives:
+            saved = sum(excluded_source_archives.values())
+            print(f"[otimização] {len(excluded_source_archives)} contêineres ZIP de origem não foram duplicados dentro do APK ({saved} bytes); conteúdo extraído preservado.")
+        print("[OK] arquivos essenciais, ícone original, mídias e referências HTML/CSS conferidos.")
 
 if __name__ == "__main__":
     main()
