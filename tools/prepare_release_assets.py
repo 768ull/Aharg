@@ -234,130 +234,17 @@ def find_missing(www: Path, html: str) -> list[str]:
                 missing.append(shown)
     return missing
 
-def _usable_icon(data: bytes) -> Image.Image | None:
-    try:
-        image = Image.open(io.BytesIO(data)).convert("RGBA")
-        sample = image.convert("RGB")
-        sample.thumbnail((64, 64))
-        extrema = sample.getextrema()
-        # Reject a blank/black placeholder instead of silently generating a black launcher icon.
-        if all(high - low <= 3 and high <= 8 for low, high in extrema):
-            return None
-        return image
-    except Exception:
-        return None
-
-
-def read_icon(www: Path) -> Image.Image:
-    # Prefer the original launcher artwork from the existing APK. The website's
-    # icon.webp in the captured bundle is a black placeholder, not the app icon.
-    if SOURCE_APK.is_file() and zipfile.is_zipfile(SOURCE_APK):
-        with zipfile.ZipFile(SOURCE_APK) as apk:
-            raster_inventory = []
-            for entry in apk.namelist():
-                if not entry.lower().endswith((".png", ".webp", ".jpg", ".jpeg")):
-                    continue
-                try:
-                    raw = apk.read(entry)
-                    image = Image.open(io.BytesIO(raw))
-                    raster_inventory.append((entry, image.width, image.height, len(raw)))
-                except Exception:
-                    continue
-            if raster_inventory:
-                print("[ícone][inventário APK fonte] " + "; ".join(
-                    f"{name} ({width}x{height}, {size} bytes)"
-                    for name, width, height, size in raster_inventory
-                ))
-            exact = (
-                "res/mipmap-nodpi-v4/app_icon_xxxhdpi",
-                "res/mipmap-nodpi-v4/splash_icon_xxxhdpi",
-            )
-            for name in exact:
-                try:
-                    image = _usable_icon(apk.read(name))
-                except KeyError:
-                    image = None
-                if image is not None:
-                    print(f"[ícone] Original recuperado de {SOURCE_APK.name}:{name}")
-                    return image
-
-            candidates = []
-            for name in apk.namelist():
-                lower = name.lower()
-                if not lower.startswith("res/") or not lower.endswith((".png", ".webp", ".jpg", ".jpeg")):
-                    continue
-                if not ("/mipmap" in lower or "/drawable" in lower):
-                    continue
-                base = PurePosixPath(lower).stem
-                if not any(token in base for token in ("ic_launcher", "app_icon", "launcher", "icon")):
-                    continue
-                if any(token in base for token in ("monochrome", "notification", "shortcut")):
-                    continue
-                image = _usable_icon(apk.read(name))
-                if image is None:
-                    continue
-                score = 0
-                if base in ("ic_launcher", "app_icon", "launcher_icon"):
-                    score += 100
-                if "ic_launcher" in base or "app_icon" in base:
-                    score += 60
-                if "round" in base:
-                    score -= 8
-                if "foreground" in base:
-                    score -= 15
-                if "xxxhdpi" in lower:
-                    score += 40
-                elif "xxhdpi" in lower:
-                    score += 30
-                elif "xhdpi" in lower:
-                    score += 20
-                elif "hdpi" in lower:
-                    score += 10
-                score += min(image.width * image.height // 10000, 30)
-                candidates.append((score, name, image))
-            if candidates:
-                _, name, image = max(candidates, key=lambda item: item[0])
-                print(f"[ícone] Original recuperado de {SOURCE_APK.name}:{name} ({image.width}x{image.height})")
-                return image
-
-    for name in ("assets/img/icon.webp", "assets/img/icon.png", "assets/img/icon.jpg", "assets/img/icon.jpeg"):
-        candidate = www / name
-        if candidate.is_file():
-            image = _usable_icon(candidate.read_bytes())
-            if image is not None:
-                print(f"[ícone] Usando imagem local não vazia: {candidate}")
-                return image
-    raise RuntimeError("Ícone oficial colorido não encontrado; o build foi interrompido para não gerar outro ícone preto.")
-
 def write_icons(www: Path) -> None:
-    image = read_icon(www)
+    # Use the exact artwork master created by the user and the project's
+    # official icon-generation routine. The captured website favicon is a
+    # black placeholder and must never be used for the Android launcher.
+    import make_icons
+
+    image = make_icons.load_master()
     web_icon = www / "assets/img/icon.webp"
     web_icon.parent.mkdir(parents=True, exist_ok=True)
-    # Replace the black placeholder in the captured web bundle with the verified original icon.
     image.save(web_icon, "WEBP", quality=95, method=6)
-    res = ROOT / "app/src/main/res"
-    foreground_dir = res / "drawable-nodpi"
-    foreground_dir.mkdir(parents=True, exist_ok=True)
-    fit = ImageOps.contain(image, (294, 294), method=Image.Resampling.LANCZOS)
-    foreground = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
-    foreground.alpha_composite(fit, ((432 - fit.width) // 2, (432 - fit.height) // 2))
-    foreground.save(foreground_dir / "ic_launcher_foreground.png", "PNG")
-    for density, px in {"mdpi":48, "hdpi":72, "xhdpi":96, "xxhdpi":144, "xxxhdpi":192}.items():
-        folder = res / f"mipmap-{density}"
-        folder.mkdir(parents=True, exist_ok=True)
-        icon = ImageOps.fit(image, (px, px), method=Image.Resampling.LANCZOS)
-        icon.save(folder / "ic_launcher.png", "PNG")
-        icon.save(folder / "ic_launcher_round.png", "PNG")
-    adaptive = res / "mipmap-anydpi-v26"
-    adaptive.mkdir(parents=True, exist_ok=True)
-    xml = ('<?xml version="1.0" encoding="utf-8"?>\n'
-           '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-           '  <background android:drawable="@color/ic_launcher_background" />\n'
-           '  <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'
-           '</adaptive-icon>\n')
-    (adaptive / "ic_launcher.xml").write_text(xml, encoding="utf-8")
-    (adaptive / "ic_launcher_round.xml").write_text(xml, encoding="utf-8")
-    print(f"[ícone] Origem incorporada: {image.width}x{image.height}")
+    make_icons.main()
 
 def main() -> None:
     if not INPUT.is_dir():
