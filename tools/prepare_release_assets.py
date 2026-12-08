@@ -159,7 +159,7 @@ def html_score(label: str, payload: bytes) -> int:
 
 def rewrite_urls(www: Path) -> None:
     absolute = re.compile(r"https?://(?:www\.)?algorithomus\.com\.br/(assets|css|js|apps)/", re.I)
-    root_relative = re.compile(r"(?<![\w:])/(assets|css|js|apps)/", re.I)
+    root_relative = re.compile(r"(?<![\w:.])/(assets|css|js|apps)/", re.I)
     for item in www.rglob("*"):
         if not item.is_file() or item.suffix.lower() not in (".html", ".htm", ".css", ".js", ".json"):
             continue
@@ -205,7 +205,10 @@ def find_missing(www: Path, html: str) -> list[str]:
         if parsed.scheme or parsed.netloc:
             continue
         raw_path = unquote(parsed.path)
-        if not raw_path:
+        # Fragment-only references such as /#section are navigation anchors, not files.
+        if not raw_path or (not raw_path.strip("/") and parsed.fragment):
+            continue
+        if raw_path.lstrip("/").startswith("#"):
             continue
         target = www / raw_path.lstrip("/") if raw_path.startswith("/") else base / raw_path
         try:
