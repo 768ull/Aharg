@@ -44,7 +44,7 @@ def merge_tree(src: Path, dst: Path, conflicts: dict[str, int],
         # Keep the extracted app files/media, but do not package root-level ZIP
         # containers as downloadable app assets.
         if (len(rel.parts) == 1 and len(data) > 10_000_000
-                and data.startswith(b"PK\\x03\\x04")
+                and data.startswith(b"PK\x03\x04")
                 and item.suffix.lower() in (".apk", ".html", ".txt")):
             excluded_source_archives[item.name] = len(data)
             print(f"[pacote fonte não embutido] {item.name}: {len(data)} bytes; conteúdo já extraído")
