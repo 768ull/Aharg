@@ -112,10 +112,14 @@ jobs:
             --v3-signing-enabled true \
             --v4-signing-enabled true \
             --out "$APK" "$UNSIGNED"
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-verify.txt"
+          # Verify V1 from API 23 for coverage, even though this app's minSdk is 24.
+          # V4 uses a detached .idsig file, which must be passed to the verifier explicitly.
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs --min-sdk-version 23 \
+            --v4-signature-file "$APK.idsig" "$APK" | tee "$RUNNER_TEMP/apk-verify.txt"
           grep -q "Verified using v1 scheme (JAR signing): true" "$RUNNER_TEMP/apk-verify.txt"
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apk-verify.txt"
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/apk-verify.txt"
+          grep -q "Verified using v4 scheme (APK Signature Scheme v4): true" "$RUNNER_TEMP/apk-verify.txt"
           test -s "$APK.idsig"
           echo "APK=$APK" >> "$GITHUB_ENV"
       - name: Upload APK and V4 idsig to Android prerelease
