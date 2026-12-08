@@ -11,7 +11,6 @@ import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -27,7 +26,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.webkit.WebSettingsCompat
@@ -42,7 +40,6 @@ class MainActivity : android.app.Activity() {
     }
 
     private lateinit var webView: WebView
-    private lateinit var reconnectButton: Button
     private lateinit var connectivityManager: ConnectivityManager
     private lateinit var assetLoader: WebViewAssetLoader
     private var localMode = false
@@ -66,19 +63,6 @@ class MainActivity : android.app.Activity() {
             fitsSystemWindows = false
         }
         root.addView(webView, FrameLayout.LayoutParams(-1, -1))
-        reconnectButton = Button(this).apply {
-            text = "Conectar ao servidor"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(24, 137, 126))
-            visibility = View.GONE
-            setOnClickListener { loadRemote() }
-        }
-        root.addView(reconnectButton, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        ).apply { bottomMargin = (20 * resources.displayMetrics.density).toInt() })
         setContentView(root)
 
         configureWebView()
@@ -123,7 +107,6 @@ class MainActivity : android.app.Activity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
-                reconnectButton.visibility = if (localMode && hasValidatedInternet()) View.VISIBLE else View.GONE
                 applyViewportFix()
                 enterImmersiveMode()
             }
@@ -179,8 +162,23 @@ class MainActivity : android.app.Activity() {
         webView.evaluateJavascript(script, null)
     }
 
-    private fun loadRemote() { localMode = false; reconnectButton.visibility = View.GONE; webView.loadUrl(REMOTE_URL) }
-    private fun loadLocal() { localMode = true; webView.loadUrl(LOCAL_URL) }
+    private fun loadRemote() {
+        if (!hasValidatedInternet()) {
+            loadLocal()
+            return
+        }
+        // Evita recarregar repetidamente a página quando o Android envia
+        // mais de uma notificação para a mesma conexão recuperada.
+        if (!localMode && webView.url?.startsWith(REMOTE_URL) == true) return
+        localMode = false
+        webView.loadUrl(REMOTE_URL)
+    }
+
+    private fun loadLocal() {
+        if (localMode && webView.url?.startsWith("https://appassets.androidplatform.net/") == true) return
+        localMode = true
+        webView.loadUrl(LOCAL_URL)
+    }
 
     private fun hasValidatedInternet(): Boolean {
         val network = connectivityManager.activeNetwork ?: return false
@@ -194,27 +192,25 @@ class MainActivity : android.app.Activity() {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 runOnUiThread {
-                    if (localMode && hasValidatedInternet()) reconnectButton.visibility = View.VISIBLE
+                    // Retorna automaticamente ao servidor assim que a rede
+                    // padrão estiver validada novamente.
+                    if (localMode && hasValidatedInternet()) loadRemote()
                 }
             }
 
             // O Wi-Fi pode continuar conectado mesmo quando o Android perde
             // a validação de acesso à internet (ícone de exclamação).
-            // Como este callback acompanha a rede padrão, só reagimos a ela.
+            // A troca entre servidor e cópia offline é totalmente automática.
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 runOnUiThread {
-                    if (network != connectivityManager.activeNetwork) return@runOnUiThread
                     val internetValidated =
                         capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                         capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 
                     if (internetValidated) {
-                        // Não interrompe o conteúdo offline: oferece reconexão manual.
-                        if (localMode) reconnectButton.visibility = View.VISIBLE
-                    } else {
-                        // A rede segue conectada, mas não tem internet validada.
-                        if (!localMode) loadLocal()
-                        else reconnectButton.visibility = View.GONE
+                        if (localMode && hasValidatedInternet()) loadRemote()
+                    } else if (!localMode) {
+                        loadLocal()
                     }
                 }
             }
@@ -222,7 +218,6 @@ class MainActivity : android.app.Activity() {
             override fun onLost(network: Network) {
                 runOnUiThread {
                     if (!hasValidatedInternet() && !localMode) loadLocal()
-                    if (localMode) reconnectButton.visibility = View.GONE
                 }
             }
         }
