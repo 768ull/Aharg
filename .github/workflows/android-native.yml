@@ -100,7 +100,7 @@ jobs:
 
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           UNSIGNED="android-native/app/build/outputs/apk/release/app-release-unsigned.apk"
-          APK="android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.1.apk"
+          APK="android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.2.apk"
           test -s "$UNSIGNED"
           "$BUILD_TOOLS/apksigner" sign \
             --ks "$KEYSTORE" \
@@ -127,8 +127,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          RELEASE_TAG="Android-APK-1.0.1"
-          RELEASE_TITLE="Algorithomus Android APK 1.0.1"
+          RELEASE_TAG="Android-APK-1.0.2"
+          RELEASE_TITLE="Algorithomus Android APK 1.0.2"
 
           # Publish this APK version in its own release entry.
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -140,7 +140,7 @@ jobs:
             gh release create "$RELEASE_TAG" "$APK" "$APK.idsig" \
               --repo "$GITHUB_REPOSITORY" \
               --title "$RELEASE_TITLE" \
-              --notes "Correção dos alvos de toque dos botões laterais de volume no WebView. Os APKs anteriores permanecem disponíveis nas Releases anteriores." \
+              --notes "Melhoria da detecção de perda e retorno da internet validada no Wi-Fi, alternando para os arquivos offline integrados sem depender de desconexão física da rede. Os APKs anteriores permanecem disponíveis nas Releases anteriores." \
               --prerelease --target "$GITHUB_SHA"
           fi
 
@@ -150,9 +150,9 @@ jobs:
       - name: Save APK build outputs
         uses: actions/upload-artifact@v4
         with:
-          name: Algorithomus-Android-Native-1.0.1
+          name: Algorithomus-Android-Native-1.0.2
           path: |
-            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.1.apk
-            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.1.apk.idsig
+            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.2.apk
+            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.2.apk.idsig
           if-no-files-found: error
           retention-days: 30
