@@ -358,9 +358,10 @@ class MainActivity : android.app.Activity() {
                 var rect=pad.getBoundingClientRect();
                 var x=point?point.x:rect.left+rect.width*(0.1666667+patternCursor.col*0.3333333);
                 var y=point?point.y:rect.top+rect.height*(0.1666667+patternCursor.row*0.3333333);
-                var sendPointer=function(type,px,py) {
+                var sendPointer=function(type,px,py,dot) {
                   try {
-                    pad.dispatchEvent(new PointerEvent(type,{
+                    var target=(dot && dot.el) || pad.querySelector('svg') || pad;
+                    target.dispatchEvent(new PointerEvent(type,{
                       bubbles:true,cancelable:true,composed:true,pointerId:1,pointerType:'mouse',
                       isPrimary:true,button:0,buttons:type==='pointerup'?0:1,clientX:px,clientY:py
                     }));
@@ -370,9 +371,9 @@ class MainActivity : android.app.Activity() {
                   event.preventDefault();event.stopImmediatePropagation();
                   if(!patternCursor.drawing) {
                     patternCursor.drawing=true;
-                    sendPointer('pointerdown',x,y);
+                    sendPointer('pointerdown',x,y,point);
                   } else {
-                    sendPointer('pointerup',x,y);
+                    sendPointer('pointerup',x,y,point);
                     patternCursor.drawing=false;
                     patternCursor.row=1;patternCursor.col=1;
                   }
@@ -387,7 +388,7 @@ class MainActivity : android.app.Activity() {
                 var nextPoint=dots.length>=9?dots[nextIndex]:null;
                 var nx=nextPoint?nextPoint.x:rect.left+rect.width*(0.1666667+patternCursor.col*0.3333333);
                 var ny=nextPoint?nextPoint.y:rect.top+rect.height*(0.1666667+patternCursor.row*0.3333333);
-                if(patternCursor.drawing) sendPointer('pointermove',nx,ny);
+                if(patternCursor.drawing) sendPointer('pointermove',nx,ny,nextPoint);
                 return true;
               };
               var handleKey = function(event, sourceWin) {
