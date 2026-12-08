@@ -377,7 +377,7 @@ def main() -> None:
         if WWW.exists():
             shutil.rmtree(WWW)
         WWW.mkdir(parents=True)
-        merge_tree(merged, WWW, conflicts)
+        merge_tree(merged, WWW, conflicts, excluded_source_archives)
         if not candidates:
             raise RuntimeError("Nenhum HTML foi encontrado nos arquivos de origem.")
         chosen_name, chosen_html = max(candidates, key=lambda pair: html_score(pair[0], pair[1]))
