@@ -132,8 +132,8 @@
                 Panel.ZIndex="100"
                 Background="#F205070C"
                 Visibility="Visible">
-            <Border Width="620"
-                    MaxWidth="90%"
+            <Border MaxWidth="620"
+                    Margin="24"
                     Padding="34"
                     CornerRadius="16"
                     Background="#111C2B"
