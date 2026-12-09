@@ -71,15 +71,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -camera-back none -camera-front none
           disable-animations: true
           script: |
-            set -euo pipefail
-            ANDROID_APK="$(find capture-input -type f -name 'Algorithomus-Android-Capture-1.0.9.apk' -print -quit)"
-            GOOGLEBOOK_APK="$(find capture-input -type f -name 'Algorithomus-Googlebook-Capture-1.0.9.apk' -print -quit)"
-            mkdir -p dist
-            python3 android-native/tools/capture_app_screenshots.py \
-              --android-apk "$ANDROID_APK" \
-              --googlebook-apk "$GOOGLEBOOK_APK" \
-              --output-dir dist/Algorithomus-Capturas \
-              --zip dist/Algorithomus-Capturas-Android-Googlebook-1.0.9.zip
+            python3 android-native/tools/capture_app_screenshots.py --android-apk "$(find capture-input -type f -name 'Algorithomus-Android-Capture-1.0.9.apk' -print -quit)" --googlebook-apk "$(find capture-input -type f -name 'Algorithomus-Googlebook-Capture-1.0.9.apk' -print -quit)" --output-dir dist/Algorithomus-Capturas --zip dist/Algorithomus-Capturas-Android-Googlebook-1.0.9.zip
 
       - name: Publish the screenshot ZIP in GitHub Releases
         env:
