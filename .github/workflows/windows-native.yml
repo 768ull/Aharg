@@ -105,7 +105,7 @@ jobs:
           }
           if (-not (Test-Path (Join-Path $publishDirectory "Assets/windows-storage.js"))) { throw "O salvamento automático local não foi incluído." }
           $appSource = Get-Content "windows-native/app/MainWindow.xaml.cs" -Raw
-          foreach ($requiredHostFeature in @('StartupNotice_Continue_Click', 'StartupNoticeOverlay', 'WebResourceRequested', 'AcceleratorKeyPressed', 'SystemEvents.DisplaySettingsChanged', 'NavigateToLocalCopyAsync();')) {
+          foreach ($requiredHostFeature in @('StartupNotice_Continue_Click', 'StartupNoticeOverlay', 'WebResourceRequested', 'Window_WndProc', 'SystemEvents.DisplaySettingsChanged', 'NavigateToLocalCopyAsync();')) {
             if (-not $appSource.Contains($requiredHostFeature)) { throw "Integração nativa ausente: $requiredHostFeature" }
           }
           $messageHandlerCount = [regex]::Matches($appSource, "private void Core_WebMessageReceived\s*\(").Count
