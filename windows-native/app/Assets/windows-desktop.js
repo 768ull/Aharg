@@ -13,6 +13,39 @@
     return false;
   }
 
+  function hideManualSaveControls() {
+    var controls = document.querySelectorAll('button,[role="button"],input[type="button"],input[type="submit"]');
+    for (var i = 0; i < controls.length; i++) {
+      var item = controls[i];
+      if (item.getAttribute("data-algorithomus-save-hidden") === "1") continue;
+      var label = [
+        item.innerText || item.textContent || "",
+        item.getAttribute("aria-label") || "",
+        item.getAttribute("title") || "",
+        item.value || ""
+      ].join(" ").replace(/\s+/g, " ").trim().toLowerCase();
+      label = label.replace(/^💾\s*/, "");
+      if (/^(salvar|salvar jogo|salvar progresso|salvar manualmente|save|save game|save progress)$/.test(label)) {
+        item.setAttribute("data-algorithomus-save-hidden", "1");
+        item.style.setProperty("display", "none", "important");
+      }
+    }
+  }
+
+  function installSaveControlCleanup() {
+    hideManualSaveControls();
+    if (window.MutationObserver && document.documentElement) {
+      var observer = new MutationObserver(hideManualSaveControls);
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", installSaveControlCleanup, { once: true });
+  } else {
+    installSaveControlCleanup();
+  }
+
   function isTextEntry(target) {
     if (!target || !target.tagName) return false;
     var tag = target.tagName.toLowerCase();
