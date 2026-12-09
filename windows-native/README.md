@@ -5,6 +5,7 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 ## Recursos da versão Windows
 
 - Tela cheia imersiva, sem moldura ou barra de tarefas visível enquanto o Algorithomus está aberto.
+- Ao perder o foco, libera a prioridade superior da janela para o menu Iniciar do Windows, o ícone do Windows, a barra de tarefas e os aplicativos fixados aparecerem normalmente; ao voltar ao jogo, restaura a tela cheia.
 - Cabeçalho integrado ao aplicativo com botão X para sair; Esc e Alt+F4 também fecham o aplicativo.
 - Telefone virtual mantido em retrato, centralizado e ampliado automaticamente até o máximo que cabe na área útil, sem cortar a moldura ou a tela.
 - Na tela inicial do telefone, as setas esquerda/direita trocam as páginas e a seta para baixo abre a central de notificações e controles.
