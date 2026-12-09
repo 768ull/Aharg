@@ -48,6 +48,9 @@
   }
 
   function findDialogAction() {
+    var startupButton = document.getElementById("intro-warn-btn");
+    if (isVisible(startupButton)) return startupButton;
+
     var dialogs = document.querySelectorAll(
       '[role="dialog"],[role="alertdialog"],.modal,.warning,.notice,.intro-warning'
     );
@@ -77,13 +80,112 @@
     return true;
   }
 
+  function isLockCodePanelOpen() {
+    var panel = document.getElementById("lockCode");
+    if (!panel) return false;
+    var style = window.getComputedStyle(panel);
+    if (style.display === "none" || style.visibility === "hidden" ||
+        Number(style.opacity) < 0.05) return false;
+    var rect = panel.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function dispatchSwipe(element, startX, startY, endY) {
+    if (!element) return;
+    var steps = 5;
+    try {
+      element.dispatchEvent(new PointerEvent("pointerdown", {
+        pointerId: 7, pointerType: "touch", isPrimary: true,
+        clientX: startX, clientY: startY, bubbles: true, cancelable: true
+      }));
+      for (var i = 1; i <= steps; i++) {
+        element.dispatchEvent(new PointerEvent("pointermove", {
+          pointerId: 7, pointerType: "touch", isPrimary: true,
+          clientX: startX, clientY: startY + (endY - startY) * i / steps,
+          bubbles: true, cancelable: true
+        }));
+      }
+      element.dispatchEvent(new PointerEvent("pointerup", {
+        pointerId: 7, pointerType: "touch", isPrimary: true,
+        clientX: startX, clientY: endY, bubbles: true, cancelable: true
+      }));
+    } catch (_) {}
+
+    if (!isLockCodePanelOpen() || !window.Touch || !window.TouchEvent) return;
+    try {
+      var points = [
+        { y: startY, type: "touchstart" },
+        { y: startY + (endY - startY) * 0.35, type: "touchmove" },
+        { y: startY + (endY - startY) * 0.7, type: "touchmove" },
+        { y: endY, type: "touchend" }
+      ];
+      points.forEach(function (point, index) {
+        var touch = new Touch({
+          identifier: 77, target: element, clientX: startX, clientY: point.y,
+          pageX: startX + window.scrollX, pageY: point.y + window.scrollY,
+          screenX: startX, screenY: point.y, radiusX: 2, radiusY: 2,
+          rotationAngle: 0, force: index === points.length - 1 ? 0 : 0.7
+        });
+        var active = point.type === "touchend" ? [] : [touch];
+        element.dispatchEvent(new TouchEvent(point.type, {
+          touches: active, targetTouches: active, changedTouches: [touch],
+          bubbles: true, cancelable: true
+        }));
+      });
+    } catch (_) {}
+  }
+
+  function toggleLockPasscode() {
+    var lock = document.getElementById("lock");
+    if (!lock || !lock.classList.contains("is-locked")) return false;
+
+    if (isLockCodePanelOpen()) {
+      var rect = lock.getBoundingClientRect();
+      dispatchSwipe(lock, rect.left + rect.width / 2,
+        rect.top + rect.height * 0.28,
+        rect.top + rect.height * 0.88);
+      return true;
+    }
+
+    return clickAction('#lock .lock__handle[data-action="lock-passcode"]') ||
+      clickAction('[data-action="lock-passcode"]');
+  }
+
+  window.__algorithomusHandleVolumeKey = function (direction) {
+    var selector = direction === "up" ? '[data-action="volume-up"]' : '[data-action="volume-down"]';
+    var target = document.querySelector(selector);
+    if (!isVisible(target)) return false;
+    target.click();
+    return true;
+  };
+
+  window.__algorithomusAcknowledgeIntro = function () {
+    var button = document.getElementById("intro-warn-btn");
+    if (isVisible(button)) {
+      button.click();
+      return true;
+    }
+    return false;
+  };
+
+  window.__algorithomusActivateKeyboardTarget = function () {
+    var fakeEvent = {
+      target: document.activeElement,
+      preventDefault: function () {},
+      stopImmediatePropagation: function () {}
+    };
+    return clickKeyboardTarget(fakeEvent);
+  };
+
   function clickKeyboardTarget(event) {
     if (isTextEntry(event.target)) return false;
 
     var active = document.activeElement;
     if (isTextEntry(active)) return false;
 
-    var target = hoveredAction && isVisible(hoveredAction) ? hoveredAction : null;
+    var startupButton = document.getElementById("intro-warn-btn");
+    var target = isVisible(startupButton) ? startupButton : null;
+    if (!target) target = hoveredAction && isVisible(hoveredAction) ? hoveredAction : null;
     if (!target) target = closestAction(active);
     if (!target) target = findDialogAction();
     if (!target) return false;
@@ -164,33 +266,34 @@
       return;
     }
 
+    // Some keyboards deliver media keys to WebView2 before DOM keydown.
+    // Keep this route as a fallback when the native host did not consume them.
+    if (!isTextEntry(event.target) &&
+        (event.key === "AudioVolumeUp" || event.key === "VolumeUp" ||
+         event.code === "AudioVolumeUp" || event.key === "NumpadAdd" ||
+         event.key === "+")) {
+      if (window.__algorithomusHandleVolumeKey("up")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      return;
+    }
+    if (!isTextEntry(event.target) &&
+        (event.key === "AudioVolumeDown" || event.key === "VolumeDown" ||
+         event.code === "AudioVolumeDown" || event.key === "NumpadSubtract" ||
+         event.key === "-")) {
+      if (window.__algorithomusHandleVolumeKey("down")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      return;
+    }
+
     if (window !== window.top) return;
 
     var phone = window.Celular;
     if (!phone) return;
 
-    // Dedicated multimedia keys call the phone's existing side-button actions.
-    if (event.key === "AudioVolumeUp" || event.key === "VolumeUp" ||
-        event.code === "AudioVolumeUp" || event.key === "NumpadAdd" ||
-        event.key === "+") {
-      if (!isTextEntry(event.target) &&
-          clickAction('[data-action="volume-up"]')) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-      return;
-    }
-
-    if (event.key === "AudioVolumeDown" || event.key === "VolumeDown" ||
-        event.code === "AudioVolumeDown" || event.key === "NumpadSubtract" ||
-        event.key === "-") {
-      if (!isTextEntry(event.target) &&
-          clickAction('[data-action="volume-down"]')) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-      return;
-    }
 
     // The physical Power key is preferred. P is a convenient fallback only
     // on the launcher, so it will not steal a game's or app's P key.
@@ -215,12 +318,12 @@
       return;
     }
 
-    // The arrow-up key opens the lock-screen pattern/passcode panel when
-    // the phone is locked. It does nothing while an app/game is active.
+    // ArrowUp toggles the lock-screen pattern/passcode panel in both directions.
+    // A downward swipe closes the panel, matching the real phone gesture.
     if (event.key === "ArrowUp" &&
         !isTextEntry(event.target) &&
         !(phone.nav && phone.nav.current && phone.nav.current()) &&
-        clickAction('[data-action="lock-passcode"]')) {
+        toggleLockPasscode()) {
       event.preventDefault();
       event.stopImmediatePropagation();
       return;
