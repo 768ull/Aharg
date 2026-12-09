@@ -9,15 +9,11 @@
   // Never create a second, native imitation of its "Entendi" dialog.
   var originalWarningDismissed = false;
   var originalWarningObserver = null;
-  var warningAcknowledgementKey = "algorithomus.windows.originalWarningDismissed";
 
   function restoreOriginalWarningState() {
     if (originalWarningDismissed) return;
-    try {
-      originalWarningDismissed =
-        window.localStorage.getItem(warningAcknowledgementKey) === "1" ||
-        window.sessionStorage.getItem(warningAcknowledgementKey) === "1";
-    } catch (_) {}
+    originalWarningDismissed =
+      window.__algorithomusOriginalWarningAlreadyDismissed === true;
 
     if (originalWarningDismissed) {
       var restoredRoot = document.documentElement;
@@ -45,11 +41,6 @@
         var target = event.target;
         if (target && target.closest && target.closest("#intro-warn-btn")) {
           originalWarningDismissed = true;
-          try {
-            window.localStorage.setItem(warningAcknowledgementKey, "1");
-            window.sessionStorage.setItem(warningAcknowledgementKey, "1");
-            if (window.__algorithomusPersistNow) window.__algorithomusPersistNow(true);
-          } catch (_) {}
           var currentRoot = document.documentElement;
           if (currentRoot) {
             currentRoot.classList.remove("algorithomus-windows-force-original-warning");
