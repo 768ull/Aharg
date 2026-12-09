@@ -9,8 +9,31 @@
   // Never create a second, native imitation of its "Entendi" dialog.
   var originalWarningDismissed = false;
   var originalWarningObserver = null;
+  var warningAcknowledgementKey = "algorithomus.windows.originalWarningDismissed";
+
+  function restoreOriginalWarningState() {
+    if (originalWarningDismissed) return;
+    try {
+      originalWarningDismissed =
+        window.localStorage.getItem(warningAcknowledgementKey) === "1" ||
+        window.sessionStorage.getItem(warningAcknowledgementKey) === "1";
+    } catch (_) {}
+
+    if (originalWarningDismissed) {
+      var restoredRoot = document.documentElement;
+      if (restoredRoot) {
+        restoredRoot.classList.remove("algorithomus-windows-force-original-warning");
+        restoredRoot.dataset.algorithomusWarningDismissed = "1";
+      }
+      if (originalWarningObserver) {
+        originalWarningObserver.disconnect();
+        originalWarningObserver = null;
+      }
+    }
+  }
 
   function installOriginalWarningFlow() {
+    restoreOriginalWarningState();
     var root = document.documentElement;
     if (root && !originalWarningDismissed &&
         !root.classList.contains("algorithomus-windows-force-original-warning")) {
@@ -22,6 +45,11 @@
         var target = event.target;
         if (target && target.closest && target.closest("#intro-warn-btn")) {
           originalWarningDismissed = true;
+          try {
+            window.localStorage.setItem(warningAcknowledgementKey, "1");
+            window.sessionStorage.setItem(warningAcknowledgementKey, "1");
+            if (window.__algorithomusPersistNow) window.__algorithomusPersistNow(true);
+          } catch (_) {}
           var currentRoot = document.documentElement;
           if (currentRoot) {
             currentRoot.classList.remove("algorithomus-windows-force-original-warning");
