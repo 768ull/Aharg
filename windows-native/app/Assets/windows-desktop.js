@@ -21,6 +21,8 @@
   }
 
   window.addEventListener("keydown", function (event) {
+    if (window !== window.top) return;
+
     if (event.key === "Escape" || (event.key === "F4" && event.altKey)) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -28,12 +30,10 @@
       return;
     }
 
-    // The phone's arrow-key shortcuts belong only to its home screen.
-    // They must never steal directional controls from Snake or Tetris,
-    // or from any other app running inside the phone.
-    if (window !== window.top || event.repeat || event.defaultPrevented ||
-        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-        isTextEntry(event.target)) return;
+    // The left/right arrows switch home pages only. When an app or game is
+    // open, its own keyboard controls receive the original arrow keys.
+    if (event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey ||
+        event.metaKey || event.shiftKey || isTextEntry(event.target)) return;
 
     var phone = window.Celular;
     if (!phone || !phone.nav || !phone.home || !phone.notifications) return;
