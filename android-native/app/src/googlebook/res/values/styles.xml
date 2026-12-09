@@ -4,7 +4,7 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#20A89C</item>
         <item name="android:windowBackground">#000000</item>
-        <item name="android:windowFullscreen">false</item>
+        <item name="android:windowFullscreen">true</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:navigationBarColor">#101010</item>
