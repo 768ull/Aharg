@@ -36,6 +36,7 @@ STATE_JS = r"""
     introVisible: visible(intro),
     homeVisible: visible(home),
     lockVisible: visible(lock),
+    bootVisible: visible(document.querySelector("#bootProgress")),
     homeCount: (document.querySelector("#homeGrid")?.children.length || 0) +
       (document.querySelector("#homeGridSecondary")?.children.length || 0),
     page: document.querySelector("#homeTab1")?.getAttribute("aria-selected") === "true" ? 1 : 0,
@@ -335,8 +336,9 @@ def capture_variant(apk: Path, package: str, edition: str, output: Path,
 
         # Wait for the app's own boot and startup sequence to settle.
         current = wait_until(devtools,
-            lambda s: s.get("homeVisible") or s.get("lockVisible") or s.get("homeCount", 0) > 0,
-            130, "tela inicial ou tela de bloqueio")
+            lambda s: (s.get("homeVisible") and s.get("homeCount", 0) > 0) or
+                      (s.get("lockVisible") and s.get("homeCount", 0) > 0 and not s.get("bootVisible")),
+            130, "tela inicial ou tela de bloqueio após a inicialização")
         time.sleep(3)
         startup = edition_dir / "01-Tela-do-aplicativo.png"
         digest = png_screenshot(startup)
@@ -346,7 +348,11 @@ def capture_variant(apk: Path, package: str, edition: str, output: Path,
         # A single normal upward swipe is allowed to pass the simulated lock's
         # first resting screen. The automation does not guess or defeat a pattern.
         if not current.get("homeVisible") and current.get("lockVisible"):
-            adb("shell", "input", "swipe", "540", "2050", "540", "900", "550", check=False)
+            wm_size = adb("shell", "wm", "size").decode("utf-8", errors="replace")
+            matches = re.findall(r"(\d+)x(\d+)", wm_size)
+            width, height = map(int, matches[-1]) if matches else (1080, 1920)
+            adb("shell", "input", "swipe", str(width // 2), str(int(height * 0.88)),
+                str(width // 2), str(int(height * 0.38)), "550", check=False)
             time.sleep(2)
             current = state(devtools)
             if not current.get("homeVisible"):
