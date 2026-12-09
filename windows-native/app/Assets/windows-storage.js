@@ -61,9 +61,8 @@
     try {
       var values = collectStorage();
       var serialized = JSON.stringify(values);
-      if (!force && serialized === lastSnapshot) return;
+      if (serialized === lastSnapshot) return;
       if (serialized.length > 12000000) return;
-      if (serialized === lastSnapshot && !force) return;
       lastSnapshot = serialized;
       if (!window.chrome || !window.chrome.webview) return;
       window.chrome.webview.postMessage(JSON.stringify({
