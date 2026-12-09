@@ -20,7 +20,9 @@
       ".stage{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;min-height:100vh!important;min-height:100dvh!important;margin:0!important;padding:24px!important;display:flex!important;align-items:center!important;justify-content:center!important;overflow:hidden!important;box-sizing:border-box!important}",
       ".device{transform-origin:center center!important;rotate:0deg!important;flex:none!important}",
       "button,a,[role=button],[data-action],[data-app],.app-icon,.home__app,.dock__item{cursor:pointer}",
-      ".device__key{-webkit-tap-highlight-color:transparent!important;user-select:none!important}"
+      ".device__key{-webkit-tap-highlight-color:transparent!important;user-select:none!important;pointer-events:auto!important}",
+      ".device__key::before{content:'';position:absolute;top:-5px;bottom:-5px;left:-20px;width:42px;border-radius:12px;background:transparent;pointer-events:auto}",
+      ".device__key--power::before{left:auto;right:-20px}"
     ].join(" ");
     (document.head || document.documentElement).appendChild(style);
   }
