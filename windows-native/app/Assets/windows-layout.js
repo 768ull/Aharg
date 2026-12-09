@@ -53,7 +53,6 @@
         ".stage{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;min-height:100vh!important;margin:0!important;padding:24px!important;display:flex!important;align-items:center!important;justify-content:center!important;overflow:hidden!important;box-sizing:border-box!important}",
         ".device{transform-origin:center center!important;rotate:0deg!important;flex:none!important}",
         "html.algorithomus-windows-force-original-warning #intro-warn{display:flex!important;position:fixed!important;inset:0!important;align-items:center!important;justify-content:center!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;z-index:2147483646!important;}",
-        ".intro-white,.intro-whiteout,.intro-blink,.boot-flash{display:none!important;visibility:hidden!important;opacity:0!important;animation:none!important;transition:none!important;}",
         "#intro-warn{z-index:2147483646!important;}"
       ].join(" ");
       (document.documentElement || document.head).appendChild(style);
