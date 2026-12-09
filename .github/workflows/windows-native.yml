@@ -123,7 +123,7 @@ jobs:
             throw "A tela de carregamento extra precisa iniciar oculta."
           }
           $webViewMarkup = [regex]::Match($windowMarkup, '<wv2:WebView2\b[^>]*/>').Value
-          if (-not $webViewMarkup.Contains('Visibility="Collapsed"')) {
+          if (-not $webViewMarkup.Contains('Visibility="Hidden"')) {
             throw "O WebView2 precisa iniciar oculto para não exibir sua superfície branca vazia."
           }
           $backgroundInitIndex = $appSource.IndexOf("Browser.DefaultBackgroundColor =")
@@ -131,7 +131,7 @@ jobs:
           if ($backgroundInitIndex -lt 0 -or $ensureCoreIndex -lt 0 -or $backgroundInitIndex -gt $ensureCoreIndex) {
             throw "O fundo escuro do WebView2 precisa ser configurado antes da inicialização do CoreWebView2."
           }
-          if (-not $appSource.Contains("Browser.Visibility = Visibility.Collapsed;") -or
+          if (-not $appSource.Contains("Browser.Visibility = Visibility.Hidden;") -or
               -not $appSource.Contains("Browser.Visibility = Visibility.Visible;")) {
             throw "O WebView2 precisa permanecer oculto até a primeira navegação concluir."
           }
