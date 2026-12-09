@@ -159,15 +159,6 @@
     return true;
   };
 
-  window.__algorithomusAcknowledgeIntro = function () {
-    var button = document.getElementById("intro-warn-btn");
-    if (isVisible(button)) {
-      button.click();
-      return true;
-    }
-    return false;
-  };
-
   window.__algorithomusActivateKeyboardTarget = function () {
     var fakeEvent = {
       target: document.activeElement,
