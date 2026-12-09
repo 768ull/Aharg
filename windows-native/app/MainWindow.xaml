@@ -8,81 +8,116 @@
         WindowStyle="None"
         ResizeMode="NoResize"
         WindowState="Normal"
-        WindowStartupLocation="CenterScreen"
-        ShowInTaskbar="True"
-        Topmost="False"
+        WindowStartupLocation="Manual"
+        ShowInTaskbar="False"
+        Topmost="True"
         Background="#05070C"
         Foreground="#F2F5FA"
         Loaded="Window_Loaded"
         Activated="Window_Activated"
-        Deactivated="Window_Deactivated"
         Closing="Window_Closing"
         PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.Resources>
+        <Style x:Key="ToolbarButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#E8EDF6" />
+            <Setter Property="Background" Value="#182437" />
+            <Setter Property="BorderBrush" Value="#354761" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="13,6" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style x:Key="ExitButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+            <Setter Property="FontSize" Value="23" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="#9F2929" />
+            <Setter Property="BorderBrush" Value="#C94A4A" />
+        </Style>
+    </Window.Resources>
+
     <Grid Background="#05070C">
-        <wv2:WebView2 x:Name="Browser" />
+        <Grid.RowDefinitions>
+            <RowDefinition Height="50" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-        <!-- Controle pertencente à interface do aplicativo, encaixado no canto da tela. -->
-        <Button x:Name="ExitButton"
-                Content="×"
-                Click="Exit_Click"
-                Width="44"
-                Height="44"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Top"
-                Margin="0,12,12,0"
-                Padding="0"
-                FontSize="27"
-                FontWeight="SemiBold"
-                Foreground="#F7F8FC"
-                Background="#C918202D"
-                BorderBrush="#607B8DAA"
-                BorderThickness="1"
-                ToolTip="Sair do Algorithomus (Esc ou Alt+F4)"
-                Cursor="Hand"
-                Focusable="False"
-                IsTabStop="False"
-                Panel.ZIndex="20">
-            <Button.Template>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Chrome"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="9">
-                        <ContentPresenter HorizontalAlignment="Center"
-                                          VerticalAlignment="Center" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="#E0B3261E" />
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="#FFFF8A80" />
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="#FFF04438" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Button.Template>
-        </Button>
+        <!-- Barra integrada ao aplicativo, não é a barra de título do Windows. -->
+        <Border Grid.Row="0"
+                Background="#0D1522"
+                BorderBrush="#26364A"
+                BorderThickness="0,0,0,1">
+            <DockPanel Margin="16,0" LastChildFill="True">
+                <StackPanel Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            DockPanel.Dock="Left">
+                    <Border Width="8"
+                            Height="8"
+                            CornerRadius="4"
+                            Background="#27B7F3"
+                            Margin="0,0,10,0" />
+                    <TextBlock Text="ALGORITHOMUS"
+                               FontWeight="Bold"
+                               FontSize="13"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="  PC"
+                               Foreground="#8292A8"
+                               FontSize="10"
+                               VerticalAlignment="Center"
+                               Margin="8,2,0,0" />
+                </StackPanel>
 
-        <Border x:Name="LoadingOverlay"
-                Background="#F205070C"
-                Panel.ZIndex="40">
-            <StackPanel HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        MaxWidth="560">
-                <TextBlock Text="ALGORITHOMUS"
-                           FontSize="24"
-                           FontWeight="Bold"
-                           HorizontalAlignment="Center" />
-                <TextBlock x:Name="LoadingText"
-                           Text="Preparando o aplicativo..."
-                           Foreground="#A9B5C7"
-                           FontSize="13"
-                           Margin="0,12,0,0"
-                           TextAlignment="Center"
-                           TextWrapping="Wrap" />
-            </StackPanel>
+                <StackPanel Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            DockPanel.Dock="Right">
+                    <TextBlock x:Name="StatusText"
+                               Text="Iniciando..."
+                               Foreground="#A9B5C7"
+                               FontSize="11"
+                               VerticalAlignment="Center"
+                               Margin="0,0,14,0" />
+                    <Button Style="{StaticResource ToolbarButton}"
+                            Content="Recarregar"
+                            Click="Reload_Click" />
+                    <Button Style="{StaticResource ToolbarButton}"
+                            Content="Servidor local"
+                            Click="ConfigureServer_Click" />
+                    <Button Style="{StaticResource ExitButton}"
+                            Content="×"
+                            Click="Exit_Click"
+                            ToolTip="Sair do Algorithomus — Esc ou Alt+F4"
+                            Focusable="False"
+                            IsTabStop="False" />
+                </StackPanel>
+            </DockPanel>
         </Border>
+
+        <Grid Grid.Row="1" Background="#05070C">
+            <wv2:WebView2 x:Name="Browser" />
+            <Border x:Name="LoadingOverlay"
+                    Background="#F205070C"
+                    Panel.ZIndex="10">
+                <StackPanel HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            MaxWidth="560">
+                    <TextBlock Text="ALGORITHOMUS"
+                               FontSize="24"
+                               FontWeight="Bold"
+                               HorizontalAlignment="Center" />
+                    <TextBlock x:Name="LoadingText"
+                               Text="Preparando o aplicativo..."
+                               Foreground="#A9B5C7"
+                               FontSize="13"
+                               Margin="0,12,0,0"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>
