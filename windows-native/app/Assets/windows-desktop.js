@@ -65,6 +65,20 @@
       return;
     }
 
+    if (event.key && event.key.toLowerCase() === "s" && event.ctrlKey && event.shiftKey) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      sendHostMessage("algorithomus:configure-server");
+      return;
+    }
+
+    if (event.key === "F5") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      sendHostMessage("algorithomus:reload");
+      return;
+    }
+
     if (window !== window.top) return;
 
     // The left/right arrows switch home pages only. When an app or game is
