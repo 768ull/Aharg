@@ -23,6 +23,7 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 - **Esc:** fecha o Algorithomus.
 - **Alt+F4:** fecha o Algorithomus.
 - **F5:** recarrega a conexão atual.
+- **Ctrl+Shift+S:** abre a configuração do servidor no Bloco de Notas.
 
 As setas são deixadas para os próprios jogos e aplicativos quando eles estão abertos, para não atrapalhar a jogabilidade.
 
@@ -52,11 +53,11 @@ O endereço é configurado em:
 
     %APPDATA%\Algorithomus\server-url.txt
 
-O botão "Servidor local" abre esse arquivo no Bloco de Notas. Exemplo de endereço em uma rede local:
+Use **Ctrl+Shift+S** para abrir esse arquivo no Bloco de Notas. Depois de salvar uma alteração, pressione **F5** para recarregar. Exemplo de endereço em uma rede local:
 
     http://192.168.1.20:8080/
 
-Salve o endereço e clique em "Recarregar". Para voltar ao servidor oficial, deixe:
+Salve o endereço e pressione F5. Para voltar ao servidor oficial, deixe:
 
     https://algorithomus.com.br/
 
