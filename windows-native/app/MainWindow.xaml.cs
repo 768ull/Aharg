@@ -13,6 +13,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 
 namespace Algorithomus.Windows
@@ -38,6 +39,7 @@ namespace Algorithomus.Windows
         private string _storageDirectory;
         private string _storageScriptId;
         private CoreWebView2Environment _webViewEnvironment;
+        private HwndSource _windowSource;
         private bool _startupNoticeAcknowledged;
         private string _activeOrigin;
         private Uri _serverUri;
@@ -127,7 +129,6 @@ namespace Algorithomus.Windows
                     "https://" + LocalHostName + "/*",
                     CoreWebView2WebResourceContext.All);
                 core.WebResourceRequested += Core_WebResourceRequested;
-                Browser.CoreWebView2Controller.AcceleratorKeyPressed += Browser_AcceleratorKeyPressed;
 
                 string assetDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets");
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(
@@ -238,21 +239,61 @@ namespace Algorithomus.Windows
             catch { }
         }
 
-        private void Browser_AcceleratorKeyPressed(object sender, CoreWebView2AcceleratorKeyPressedEventArgs e)
+        private void Window_SourceInitialized(object sender, EventArgs e)
         {
-            if (e.KeyEventKind != CoreWebView2KeyEventKind.KeyDown &&
-                e.KeyEventKind != CoreWebView2KeyEventKind.SystemKeyDown)
-                return;
+            _windowSource = PresentationSource.FromVisual(this) as HwndSource;
+            if (_windowSource != null)
+                _windowSource.AddHook(Window_WndProc);
+        }
 
-            if (e.VirtualKey == 0xAF) // VK_VOLUME_UP
+        private IntPtr Window_WndProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            const int WmAppCommand = 0x0319;
+            const int WmKeyDown = 0x0100;
+            const int VkVolumeDown = 0xAE;
+            const int VkVolumeUp = 0xAF;
+
+            if (message == WmAppCommand)
             {
-                e.Handled = true;
-                Dispatcher.BeginInvoke(new Action(() => DispatchVolumeCommand("up")));
+                int command = (int)((lParam.ToInt64() >> 16) & 0x0FFF);
+                if (command == 10) // APPCOMMAND_VOLUME_UP
+                {
+                    handled = true;
+                    Dispatcher.BeginInvoke(new Action(() => DispatchVolumeCommand("up")));
+                }
+                else if (command == 9) // APPCOMMAND_VOLUME_DOWN
+                {
+                    handled = true;
+                    Dispatcher.BeginInvoke(new Action(() => DispatchVolumeCommand("down")));
+                }
             }
-            else if (e.VirtualKey == 0xAE) // VK_VOLUME_DOWN
+            else if (message == WmKeyDown)
+            {
+                int virtualKey = wParam.ToInt32();
+                if (virtualKey == VkVolumeUp || virtualKey == VkVolumeDown)
+                {
+                    handled = true;
+                    string direction = virtualKey == VkVolumeUp ? "up" : "down";
+                    Dispatcher.BeginInvoke(new Action(() => DispatchVolumeCommand(direction)));
+                }
+            }
+
+            return IntPtr.Zero;
+        }
+
+        private void Browser_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (!_startupNoticeAcknowledged && (e.Key == Key.Enter || e.Key == Key.Space))
             {
                 e.Handled = true;
-                Dispatcher.BeginInvoke(new Action(() => DispatchVolumeCommand("down")));
+                StartupNotice_Continue_Click(this, new RoutedEventArgs());
+                return;
+            }
+
+            if (e.Key == Key.VolumeUp || e.Key == Key.VolumeDown)
+            {
+                e.Handled = true;
+                DispatchVolumeCommand(e.Key == Key.VolumeUp ? "up" : "down");
             }
         }
 
@@ -907,10 +948,11 @@ namespace Algorithomus.Windows
             NetworkChange.NetworkAvailabilityChanged -= NetworkAvailabilityChanged;
             try { SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged; }
             catch { }
-            if (Browser != null && Browser.CoreWebView2Controller != null)
+            if (_windowSource != null)
             {
-                try { Browser.CoreWebView2Controller.AcceleratorKeyPressed -= Browser_AcceleratorKeyPressed; }
+                try { _windowSource.RemoveHook(Window_WndProc); }
                 catch { }
+                _windowSource = null;
             }
             _httpClient.Dispose();
         }
