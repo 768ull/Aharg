@@ -10,15 +10,17 @@
     initialStorage = {};
   }
 
-  // Restore the last native backup before the phone's own application scripts
-  // initialize and read localStorage.
-  try {
-    Object.keys(initialStorage).forEach(function (key) {
-      if (typeof initialStorage[key] === "string") {
-        localStorage.setItem(key, initialStorage[key]);
-      }
-    });
-  } catch (_) {}
+  // Restore once, in the top-level document, before the phone's own scripts
+  // initialize. App and game frames share this origin's localStorage.
+  if (window === window.top) {
+    try {
+      Object.keys(initialStorage).forEach(function (key) {
+        if (typeof initialStorage[key] === "string") {
+          localStorage.setItem(key, initialStorage[key]);
+        }
+      });
+    } catch (_) {}
+  }
 
   var StoragePrototype = window.Storage && window.Storage.prototype;
   var saveTimer = 0;
