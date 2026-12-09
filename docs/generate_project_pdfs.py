@@ -51,6 +51,9 @@ def scan(apk, edition):
                 head=stream.read(8192); kind_data=detect(info.filename,head)
                 if not kind_data: continue
                 kind,mime=kind_data
+                # Documento exclusivamente visual: não inventariar áudio nem vídeo.
+                if kind != "image":
+                    continue
                 h=hashlib.sha256(head)
                 for block in iter(lambda:stream.read(1024*1024),b""): h.update(block)
             sha=h.hexdigest()
@@ -93,72 +96,209 @@ def size(n):
         v/=1024
     return str(n)
 
-def media_pdf(items,path,version,styles):
-    r,b,s=styles
-    counts={k:sum(x.kind==k for x in items) for k in ("image","audio","video")}
-    story=[Spacer(1,20*mm),Paragraph("Algorithomus",s["title"]),
-      Paragraph("Catálogo integral de mídias e imagens dos APKs",s["sub"]),
-      Paragraph(f"Edições Android e Googlebook OS - versão {html.escape(version)}",s["sub"]),
-      Paragraph(f"Total de arquivos encontrados: {len(items)}",s["body"])]
-    rows=[["Tipo","Arquivos"],["Imagens",str(counts["image"])],["Áudios",str(counts["audio"])],["Vídeos",str(counts["video"])],["TOTAL",str(len(items))]]
-    table=Table(rows,colWidths=[65*mm,45*mm],repeatRows=1)
-    table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#173B54")),("TEXTCOLOR",(0,0),(-1,0),colors.white),
-      ("FONTNAME",(0,0),(-1,-1),r),("FONTNAME",(0,0),(-1,0),b),("GRID",(0,0),(-1,-1),.4,colors.HexColor("#CBD6DE")),
-      ("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#F3F7FA")]),("VALIGN",(0,0),(-1,-1),"MIDDLE"),
-      ("LEFTPADDING",(0,0),(-1,-1),7),("TOPPADDING",(0,0),(-1,-1),7),("BOTTOMPADDING",(0,0),(-1,-1),7)]))
-    story += [Spacer(1,7*mm),table,Spacer(1,7*mm),Paragraph("Arquivos originais",s["head"]),
-      Paragraph("Cada arquivo original está incorporado integralmente como anexo do PDF. Abra o painel de anexos de um leitor compatível para salvar o binário. Cada página mostra a edição, o caminho interno, o tipo MIME, o tamanho e o SHA-256. Imagens animadas mostram a primeira prévia, mas o arquivo completo permanece anexado.",s["body"]),PageBreak()]
-    for i,item in enumerate(items,1):
-        story.append(Paragraph(f"{i:04d}. {html.escape(item.path)}",s["item"]))
-        details=[["Edição",item.edition],["Caminho no APK",item.path],["Tipo",f"{item.kind} ({item.mime})"],
-                 ["Tamanho",size(item.size)],["SHA-256",item.sha],["Anexo",item.attachment]]
-        t=Table([[Paragraph(html.escape(str(k)),s["small"]),Paragraph(html.escape(str(v)),s["small"])] for k,v in details],colWidths=[38*mm,130*mm])
-        t.setStyle(TableStyle([("BACKGROUND",(0,0),(0,-1),colors.HexColor("#EDF3F6")),("GRID",(0,0),(-1,-1),.35,colors.HexColor("#D5DFE6")),
-          ("VALIGN",(0,0),(-1,-1),"TOP"),("LEFTPADDING",(0,0),(-1,-1),6),("TOPPADDING",(0,0),(-1,-1),5),("BOTTOMPADDING",(0,0),(-1,-1),5)]))
-        story += [t,Spacer(1,4*mm)]
-        data=read_item(item)
-        if item.kind=="image":
-            try:
-                if item.path.lower().endswith((".svg",".svgz")):
-                    import cairosvg, gzip
-                    if item.path.lower().endswith(".svgz"): data=gzip.decompress(data)
-                    image_data=cairosvg.svg2png(bytestring=data,output_width=1400)
-                else:
-                    with Image.open(BytesIO(data)) as im:
-                        frames=getattr(im,"n_frames",1); im.seek(0); im=ImageOps.exif_transpose(im); im.thumbnail((1500,1000))
-                        if im.mode in ("RGBA","LA") or "transparency" in im.info:
-                            rgba=im.convert("RGBA"); bg=Image.new("RGBA",rgba.size,(255,255,255,255)); bg.alpha_composite(rgba); im=bg.convert("RGB")
-                        else: im=im.convert("RGB")
-                        buff=BytesIO(); im.save(buff,"PNG",optimize=True); image_data=buff.getvalue()
-                with Image.open(BytesIO(image_data)) as im: w,h=im.size
-                factor=min(165*mm/w,100*mm/h,1.0)
-                story.append(PdfImage(BytesIO(image_data),width=w*factor,height=h*factor))
-                story.append(Paragraph("Prévia visual; o arquivo de imagem original está anexado.",s["small"]))
-            except Exception as exc:
-                story.append(Paragraph(f"Prévia indisponível para este formato ({type(exc).__name__}); original integral anexado.",s["small"]))
-        elif item.kind=="audio":
-            story.append(Paragraph("Arquivo de áudio original integral anexado ao PDF.",s["small"]))
-        else:
-            story.append(Paragraph("Arquivo de vídeo original integral anexado ao PDF.",s["small"]))
-        if i<len(items): story.append(PageBreak())
-    SimpleDocTemplate(str(path),pagesize=A4,rightMargin=18*mm,leftMargin=18*mm,topMargin=17*mm,bottomMargin=22*mm,
-      title="Algorithomus - catálogo de mídias",author="Projeto Algorithomus").build(story,onFirstPage=footer,onLaterPages=footer)
-    embedded=path.with_suffix(".embedded.pdf"); doc=fitz.open(path)
+def android_attr(element, name, default=None):
+    return element.attrib.get("{http://schemas.android.com/apk/res/android}" + name,
+                              element.attrib.get(name, default))
+
+def android_color(value, alpha=1.0):
+    if not value or value == "@null":
+        return "none", 0.0
+    value = value.strip()
+    if value.startswith("#"):
+        raw = value[1:]
+        if len(raw) == 8:  # Android #AARRGGBB
+            return "#" + raw[2:], max(0.0, min(1.0, int(raw[:2], 16) / 255 * alpha))
+        if len(raw) == 4:  # Android #ARGB
+            rgb = "".join(ch * 2 for ch in raw[1:])
+            return "#" + rgb, max(0.0, min(1.0, int(raw[0] * 2, 16) / 255 * alpha))
+        if len(raw) == 3:
+            return "#" + "".join(ch * 2 for ch in raw), alpha
+        if len(raw) == 6:
+            return value, alpha
+    if value.startswith("@") or value.startswith("?"):
+        return "#000000", alpha
+    return value, alpha
+
+def vector_xml_to_svg(data, apk, source_path):
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(data)
+    if root.tag.endswith("animated-vector"):
+        drawable = android_attr(root, "drawable", "") or ""
+        target = drawable.split("/")[-1]
+        if not target:
+            raise ValueError("animated-vector sem drawable de origem")
+        with zipfile.ZipFile(apk) as z:
+            candidates = [n for n in z.namelist()
+                          if n.startswith("res/drawable") and n.endswith(".xml")
+                          and PurePosixPath(n).stem == target]
+            if not candidates:
+                raise ValueError(f"drawable vetorial não encontrado: {drawable}")
+            data = z.read(sorted(candidates)[0])
+        root = ET.fromstring(data)
+    if not root.tag.endswith("vector"):
+        raise ValueError(f"XML não é VectorDrawable: {source_path}")
+    vw = float(android_attr(root, "viewportWidth", "0"))
+    vh = float(android_attr(root, "viewportHeight", "0"))
+    if vw <= 0 or vh <= 0:
+        raise ValueError("VectorDrawable sem viewport válida")
+    width = re.sub(r"[^0-9.]", "", android_attr(root, "width", str(vw))) or str(vw)
+    height = re.sub(r"[^0-9.]", "", android_attr(root, "height", str(vh))) or str(vh)
+    chunks = []
+
+    def walk(parent):
+        for child in list(parent):
+            tag = child.tag.rsplit("}", 1)[-1]
+            if tag == "group":
+                rotation = float(android_attr(child, "rotation", "0"))
+                px = float(android_attr(child, "pivotX", "0"))
+                py = float(android_attr(child, "pivotY", "0"))
+                sx = float(android_attr(child, "scaleX", "1"))
+                sy = float(android_attr(child, "scaleY", "1"))
+                tx = float(android_attr(child, "translateX", "0"))
+                ty = float(android_attr(child, "translateY", "0"))
+                transform = (f"translate({tx + px:g} {ty + py:g}) "
+                             f"rotate({rotation:g}) scale({sx:g} {sy:g}) "
+                             f"translate({-px:g} {-py:g})")
+                chunks.append(f'<g transform="{transform}">')
+                walk(child)
+                chunks.append("</g>")
+            elif tag == "path":
+                path_data = android_attr(child, "pathData", "")
+                if not path_data:
+                    continue
+                fill, fill_opacity = android_color(android_attr(child, "fillColor", "#000000"),
+                                                   float(android_attr(child, "fillAlpha", "1")))
+                stroke, stroke_opacity = android_color(android_attr(child, "strokeColor", "@null"),
+                                                       float(android_attr(child, "strokeAlpha", "1")))
+                rule = "evenodd" if android_attr(child, "fillType", "nonZero") == "evenOdd" else "nonzero"
+                attrs = [f'd="{html.escape(path_data, quote=True)}"',
+                         f'fill="{fill}"', f'fill-opacity="{fill_opacity:g}"',
+                         f'fill-rule="{rule}"']
+                if stroke != "none":
+                    attrs += [f'stroke="{stroke}"', f'stroke-opacity="{stroke_opacity:g}"',
+                              f'stroke-width="{float(android_attr(child, "strokeWidth", "1")):g}"',
+                              f'stroke-linecap="{android_attr(child, "strokeLineCap", "butt")}"',
+                              f'stroke-linejoin="{android_attr(child, "strokeLineJoin", "miter")}"']
+                chunks.append("<path " + " ".join(attrs) + "/>")
+    walk(root)
+    if not chunks:
+        raise ValueError("VectorDrawable sem caminhos renderizáveis")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+            f'viewBox="0 0 {vw:g} {vh:g}">' + "".join(chunks) + "</svg>").encode("utf-8")
+
+def render_image(item):
+    """Gera prévia completa, mantendo proporção e sem recortar."""
+    data = read_item(item)
+    ext = PurePosixPath(item.path).suffix.lower()
+    if ext in {".svg", ".svgz"} or item.mime == "image/svg+xml":
+        import cairosvg, gzip
+        if ext == ".svgz":
+            data = gzip.decompress(data)
+        png = cairosvg.svg2png(bytestring=data, output_width=1800)
+        with Image.open(BytesIO(png)) as im:
+            return png, im.width, im.height
+    if ext == ".xml" or item.mime == "image/vnd.android.xml-drawable":
+        import cairosvg
+        svg = vector_xml_to_svg(data, item.apk, item.path)
+        png = cairosvg.svg2png(bytestring=svg, output_width=1800)
+        with Image.open(BytesIO(png)) as im:
+            return png, im.width, im.height
     try:
-        for item in items:
-            doc.embfile_add(item.attachment,read_item(item),filename=item.attachment,ufilename=item.attachment,
-              desc=f"{item.edition} | {item.path} | {item.mime} | SHA-256 {item.sha}")
-        doc.set_metadata({"title":"Algorithomus - catálogo integral de mídias e imagens","author":"Projeto Algorithomus",
-          "subject":f"{len(items)} originais anexados; versão {version}","keywords":"Algorithomus, imagens, áudio, vídeo"})
-        doc.save(embedded,garbage=4,deflate=True)
-    finally: doc.close()
+        from pillow_heif import register_heif_opener
+        register_heif_opener()
+    except ImportError:
+        pass
+    try:
+        import pillow_avif  # noqa: F401
+    except ImportError:
+        pass
+    with Image.open(BytesIO(data)) as source:
+        source.seek(0)  # primeiro quadro de GIF/APNG; original integral fica anexado
+        im = ImageOps.exif_transpose(source).copy()
+        im.load()
+    if im.width < 1 or im.height < 1:
+        raise ValueError("imagem sem dimensões")
+    if max(im.size) > 6000:
+        im.thumbnail((6000, 6000), Image.Resampling.LANCZOS)
+    im = im.convert("RGBA")
+    out = BytesIO()
+    im.save(out, format="PNG", optimize=True)
+    return out.getvalue(), im.width, im.height
+
+def media_pdf(items, path, version, styles):
+    if not items:
+        raise RuntimeError("Nenhuma imagem foi encontrada nos APKs.")
+    previews, failures = [], []
+    for item in items:
+        try:
+            data, width, height = render_image(item)
+            if width <= 0 or height <= 0:
+                raise ValueError("dimensões inválidas")
+            previews.append((item, data, width, height))
+        except Exception as exc:
+            failures.append(f"{item.edition}:{item.path} ({type(exc).__name__}: {exc})")
+    if failures:
+        raise RuntimeError("Prévia indisponível para uma ou mais imagens; o PDF não será publicado "
+                           "com páginas brancas:\n" + "\n".join(failures))
+
+    # Cada página tem a mesma proporção da imagem: sem cortes, deformação ou legenda.
+    from reportlab.pdfgen import canvas
+    from reportlab.lib.utils import ImageReader
+    c = canvas.Canvas(str(path), pagesize=(595.0, 842.0), pageCompression=1)
+    c.setTitle("Algorithomus - galeria completa de imagens")
+    c.setAuthor("Projeto Algorithomus")
+    c.setSubject(f"{len(previews)} imagens originais Android e Googlebook {version}")
+    max_side = 842.0
+    for item, image_data, pixel_w, pixel_h in previews:
+        scale = max_side / max(pixel_w, pixel_h)
+        page_w, page_h = pixel_w * scale, pixel_h * scale
+        c.setPageSize((page_w, page_h))
+        c.drawImage(ImageReader(BytesIO(image_data)), 0, 0, width=page_w, height=page_h,
+                    preserveAspectRatio=False, mask="auto")
+        c.showPage()
+    c.save()
+
+    # Anexa somente os binários originais de imagem. Áudios e vídeos são excluídos.
+    embedded = path.with_suffix(".embedded.pdf")
+    doc = fitz.open(path)
+    try:
+        for item, _, _, _ in previews:
+            doc.embfile_add(item.attachment, read_item(item), filename=item.attachment,
+                            ufilename=item.attachment,
+                            desc=f"{item.edition} | {item.path} | {item.mime} | SHA-256 {item.sha}")
+        doc.set_metadata({"title": "Algorithomus - galeria completa de imagens",
+                          "author": "Projeto Algorithomus",
+                          "subject": f"{len(previews)} imagens; sem áudio ou vídeo; versão {version}",
+                          "keywords": "Algorithomus, galeria, imagens, Android, Googlebook"})
+        doc.save(embedded, garbage=4, deflate=True)
+    finally:
+        doc.close()
     embedded.replace(path)
-    check=fitz.open(path)
+
+    # Valida todas as páginas, a cobertura integral e todos os anexos antes de publicar.
+    check = fitz.open(path)
     try:
-        if check.embfile_count()!=len(items): raise RuntimeError(f"Anexos faltantes: {check.embfile_count()} de {len(items)}.")
-        if check.page_count<len(items)+1: raise RuntimeError("Faltam páginas no catálogo.")
-        for n in range(check.embfile_count()): check.embfile_get(n)
-    finally: check.close()
+        if check.page_count != len(previews):
+            raise RuntimeError(f"Páginas incorretas: {check.page_count} para {len(previews)} imagens.")
+        if check.embfile_count() != len(previews):
+            raise RuntimeError(f"Anexos incorretos: {check.embfile_count()} para {len(previews)} imagens.")
+        for index, page in enumerate(check):
+            page_images = page.get_images(full=True)
+            if len(page_images) != 1:
+                raise RuntimeError(f"Página {index + 1} sem exatamente uma imagem visível.")
+            rects = page.get_image_rects(page_images[0][0])
+            pr = page.rect
+            if not rects or not any(abs(r.x0-pr.x0)<0.5 and abs(r.y0-pr.y0)<0.5
+                                    and abs(r.x1-pr.x1)<0.5 and abs(r.y1-pr.y1)<0.5
+                                    for r in rects):
+                raise RuntimeError(f"Imagem cortada ou página vazia na página {index + 1}.")
+        for index in range(check.embfile_count()):
+            name = check.embfile_info(index).get("name", "").lower()
+            if PurePosixPath(name).suffix not in IMG:
+                raise RuntimeError(f"Anexo que não é imagem: {name}")
+            check.embfile_get(index)
+    finally:
+        check.close()
 
 def history_pdf(path,version,styles):
     r,b,s=styles
@@ -229,14 +369,14 @@ def main():
     for apk in (a.android_apk,a.googlebook_apk):
         if not apk.is_file() or not zipfile.is_zipfile(apk): raise SystemExit(f"APK inválido: {apk}")
     items=scan(a.android_apk,"Android")+scan(a.googlebook_apk,"Googlebook")
-    if not items: raise SystemExit("Nenhum arquivo de imagem, áudio ou vídeo encontrado.")
+    if not items: raise SystemExit("Nenhum arquivo de imagem encontrado nos APKs.")
     a.output_dir.mkdir(parents=True,exist_ok=True)
     media=a.output_dir/f"Algorithomus-Midias-e-Imagens-APK-{a.version}.pdf"
     history=a.output_dir/f"Algorithomus-Historia-e-Desenvolvimento-{a.version}.pdf"
-    print(f"[inventário] {len(items)} arquivos; "+", ".join(f"{k}={sum(x.kind==k for x in items)}" for k in ("image","audio","video")))
+    print(f"[inventário] {len(items)} imagens; somente arquivos de imagem serão incluídos.")
     st=setup_styles(); media_pdf(items,media,a.version,st); history_pdf(history,a.version,st)
     print(f"[OK] {media} ({media.stat().st_size} bytes)")
     print(f"[OK] {history} ({history.stat().st_size} bytes)")
-    print(f"[OK] {len(items)} arquivos originais anexados e conferidos.")
+    print(f"[OK] {len(items)} imagens originais anexadas; uma imagem por página, sem áudio ou vídeo.")
 
 if __name__=="__main__": main()
