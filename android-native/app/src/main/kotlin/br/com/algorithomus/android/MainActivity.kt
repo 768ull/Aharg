@@ -142,7 +142,9 @@ class MainActivity : android.app.Activity() {
         webView.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
             startDownload(url, userAgent, disposition, mimeType)
         })
-        WebView.setWebContentsDebuggingEnabled(false)
+        // Only the private capture build enables CDP for emulator screenshots.
+        // Both production APK editions keep WebView debugging disabled.
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.SCREENSHOT_CAPTURE_MODE)
     }
 
     private fun applyViewportFix() {
