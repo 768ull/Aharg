@@ -18,14 +18,18 @@
     for (var i = 0; i < controls.length; i++) {
       var item = controls[i];
       if (item.getAttribute("data-algorithomus-save-hidden") === "1") continue;
-      var label = [
+      var labels = [
         item.innerText || item.textContent || "",
         item.getAttribute("aria-label") || "",
         item.getAttribute("title") || "",
         item.value || ""
-      ].join(" ").replace(/\s+/g, " ").trim().toLowerCase();
-      label = label.replace(/^💾\s*/, "");
-      if (/^(salvar|salvar jogo|salvar progresso|salvar manualmente|save|save game|save progress)$/.test(label)) {
+      ];
+      var isManualSave = labels.some(function (label) {
+        label = String(label).replace(/\s+/g, " ").trim().toLowerCase();
+        label = label.replace(/^💾\s*/, "");
+        return /^(salvar|salvar jogo|salvar progresso|salvar manualmente|save|save game|save progress)$/.test(label);
+      });
+      if (isManualSave) {
         item.setAttribute("data-algorithomus-save-hidden", "1");
         item.style.setProperty("display", "none", "important");
       }
