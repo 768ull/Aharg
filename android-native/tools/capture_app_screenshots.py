@@ -288,7 +288,11 @@ def tap_home(devtools: DevTools) -> dict:
         return false;
       })()
     """)
-    return wait_until(devtools, lambda s: s.get("homeVisible"), 10, "retorno à tela inicial")
+    current = wait_until(devtools, lambda s: s.get("homeVisible"), 8, "retorno à tela inicial")
+    if not current.get("homeVisible"):
+        adb("shell", "input", "keyevent", "4", check=False)
+        current = wait_until(devtools, lambda s: s.get("homeVisible"), 8, "voltar para a tela inicial")
+    return current
 
 def capture_variant(apk: Path, package: str, edition: str, output: Path,
                     landscape: bool = False) -> dict:
@@ -439,8 +443,11 @@ def capture_variant(apk: Path, package: str, edition: str, output: Path,
                 scrolls = visible_scroll_screens(devtools, app_dir, prefix, duplicate_hashes)
                 app_results.append({"name": item["label"], "status": "capturado",
                                     "file": str(screen.relative_to(output)), "scroll_screens": scrolls})
-            tap_home(devtools)
+            returned_home = tap_home(devtools)
             time.sleep(0.7)
+            if not returned_home.get("homeVisible"):
+                app_results.append({"name": item["label"], "status": "navegação não retornou à tela inicial"})
+                break
 
         return {
             "edition": edition,
