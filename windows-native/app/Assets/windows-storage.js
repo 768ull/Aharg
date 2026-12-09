@@ -29,7 +29,15 @@
     } catch (_) {}
   }
 
+  var isTopLevel = window === window.top;
+  var shared = initialStorage && initialStorage.shared && typeof initialStorage.shared === "object"
+    ? initialStorage.shared : {};
   var saved = currentOriginStorage();
+
+  if (isTopLevel) {
+    restoreOne(window.localStorage, shared.localStorage);
+    restoreOne(window.sessionStorage, shared.sessionStorage);
+  }
   if (saved && typeof saved === "object") {
     restoreOne(window.localStorage, saved.localStorage || saved);
     restoreOne(window.sessionStorage, saved.sessionStorage);
@@ -68,6 +76,7 @@
       window.chrome.webview.postMessage(JSON.stringify({
         type: "algorithomus-storage",
         origin: location.origin,
+        topLevel: isTopLevel,
         values: values
       }));
     } catch (_) {}
