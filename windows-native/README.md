@@ -4,13 +4,43 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 
 ## Recursos da versão Windows
 
-- Janela desktop redimensionável que inicia maximizada.
+- Tela cheia imersiva, sem moldura ou barra de tarefas visível enquanto o Algorithomus está aberto.
+- Cabeçalho integrado ao aplicativo com botão X para sair; Esc e Alt+F4 também fecham o aplicativo.
 - Telefone virtual mantido em retrato, centralizado e ampliado automaticamente até o máximo que cabe na área útil, sem cortar a moldura ou a tela.
+- Na tela inicial do telefone, as setas esquerda/direita trocam as páginas e a seta para baixo abre a central de notificações e controles.
+- Os atalhos direcionais não interceptam os comandos dentro dos aplicativos ou dos jogos Snake e Tetris.
 - Entrada nativa do Windows: mouse, teclado físico, touchpad de notebook e tela sensível ao toque.
 - Leitura de controles compatíveis pela Gamepad API do WebView2, com encaminhamento dos comandos aos jogos integrados reconhecidos.
 - Cópia offline completa do Algorithomus, extraída e verificada a partir dos mesmos três pacotes originais usados para preparar a versão Android.
 - Ícone oficial gerado a partir da arte-mestre do projeto.
 - Alternância entre o servidor configurado e os arquivos locais embutidos no instalador.
+- Salvamento automático dos dados do navegador em disco, com restauração na próxima abertura e compartilhamento da cópia de salvamento entre os modos online e offline.
+
+## Teclas do computador
+
+- **Seta esquerda/direita:** muda entre as páginas da tela inicial do telefone, somente quando nenhum aplicativo está aberto.
+- **Seta para baixo:** abre a área de notificações e controles rápidos do telefone, somente na tela inicial.
+- **Esc:** fecha o Algorithomus.
+- **Alt+F4:** fecha o Algorithomus.
+- **F5:** recarrega a conexão atual.
+
+As setas são deixadas para os próprios jogos e aplicativos quando eles estão abertos, para não atrapalhar a jogabilidade.
+
+## Salvamento automático
+
+O Windows mantém uma cópia de segurança do localStorage usado pelo simulador. As alterações são copiadas automaticamente para:
+
+    %LOCALAPPDATA%\Algorithomus\PersistentStorage\browser-storage.json
+
+A cópia é atualizada após alterações e também periodicamente. Na próxima abertura, os dados são restaurados antes de os scripts do telefone carregarem. O mesmo arquivo é usado na versão online e na versão offline, evitando que a troca de conexão crie dois salvamentos separados.
+
+Os jogos Snake e Tetris já gravam seus recordes automaticamente no armazenamento do navegador; o backup do Windows mantém esses dados entre as sessões do aplicativo. Não há botão manual de salvar na barra do Windows.
+
+O perfil original do WebView2 também é mantido em:
+
+    %LOCALAPPDATA%\Algorithomus\WebView2
+
+Os arquivos de salvamento não são removidos durante a atualização ou desinstalação comum do aplicativo.
 
 ## Como funciona a conexão
 
@@ -47,8 +77,9 @@ O workflow .github/workflows/windows-native.yml:
 2. Extrai, mescla, deduplica e audita o site offline completo.
 3. Copia o payload auditado e gera o ícone Windows.
 4. Restaura, compila e publica o aplicativo WPF com WebView2.
-5. Baixa os instaladores web e offline oficiais das dependências Microsoft e verifica suas assinaturas Authenticode.
-6. Compila os dois instaladores EXE, publica-os em uma Release Windows separada e salva ambos como artefatos do workflow.
+5. Valida os arquivos de controle de teclado e salvamento automático, além da arquitetura x64 do executável e do carregador WebView2.
+6. Baixa os instaladores web e offline oficiais das dependências Microsoft e verifica suas assinaturas Authenticode.
+7. Compila os dois instaladores EXE, publica-os em uma Release Windows separada e salva ambos como artefatos do workflow.
 
 ## Limites conhecidos
 
