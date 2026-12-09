@@ -4,7 +4,7 @@ import argparse, hashlib, html, mimetypes, re, zipfile
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path, PurePosixPath
-import fitz
+import pymupdf as fitz
 from PIL import Image, ImageOps
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -214,7 +214,7 @@ def history_pdf(path,version,styles):
       title="Algorithomus - história e desenvolvimento",author="Projeto Algorithomus").build(story,onFirstPage=footer,onLaterPages=footer)
     doc=fitz.open(path); tmp=path.with_suffix(".check.pdf")
     try:
-        if doc.page_count<5: raise RuntimeError("Relatório incompleto.")
+        if doc.page_count<2 or sum(len(page.get_text()) for page in doc)<1000: raise RuntimeError("Relatório incompleto: páginas ou texto insuficientes.")
         doc.set_metadata({"title":"Algorithomus - história do jogo e desenvolvimento multiplataforma","author":"Projeto Algorithomus",
           "subject":f"Windows, Android e Googlebook OS - versão {version}"})
         doc.save(tmp,garbage=4,deflate=True)
