@@ -2,6 +2,7 @@ package br.com.algorithomus.android
 
 import android.app.DownloadManager
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
@@ -164,6 +165,52 @@ class MainActivity : android.app.Activity() {
                   '.device__key--power::before { left: auto; right: -20px; }'
                 ].join(' ');
                 (document.head || document.documentElement).appendChild(touchFix);
+              }
+
+              // Keep the virtual phone fully visible in both orientations.
+              // In landscape the phone itself turns sideways, using the wide
+              // screen area instead of shrinking into a tiny portrait handset.
+              if (!window.__algorithomusResponsiveLayoutInstalled) {
+                window.__algorithomusResponsiveLayoutInstalled = true;
+                var layoutStyleId = 'algorithomus-native-responsive-device-layout';
+                if (!document.getElementById(layoutStyleId)) {
+                  var layoutStyle = document.createElement('style');
+                  layoutStyle.id = layoutStyleId;
+                  layoutStyle.textContent = [
+                    'html,body { width:100% !important; height:100% !important; min-height:100% !important; overflow:hidden !important; }',
+                    '.stage { position:fixed !important; inset:0 !important; width:100vw !important; height:100dvh !important; min-height:100dvh !important; margin:0 !important; padding:10px !important; display:flex !important; align-items:center !important; justify-content:center !important; overflow:hidden !important; box-sizing:border-box !important; }',
+                    '.device { transform:scale(var(--device-scale,1)) !important; transform-origin:center center !important; rotate:0deg !important; flex:none !important; }',
+                    '@media (orientation:landscape) { .device { rotate:90deg !important; } }',
+                    '@media (orientation:portrait) { .device { rotate:0deg !important; } }'
+                  ].join(' ');
+                  (document.head || document.documentElement).appendChild(layoutStyle);
+                }
+
+                var updateDeviceScale = function() {
+                  var device = document.getElementById('device');
+                  if (!device) return;
+                  var landscape = window.matchMedia && window.matchMedia('(orientation: landscape)').matches;
+                  var naturalWidth = device.offsetWidth || 336;
+                  var naturalHeight = device.offsetHeight || 656;
+                  var rotatedWidth = landscape ? naturalHeight : naturalWidth;
+                  var rotatedHeight = landscape ? naturalWidth : naturalHeight;
+                  var viewport = window.visualViewport;
+                  var availableWidth = Math.max(1, (viewport ? viewport.width : document.documentElement.clientWidth) - 20);
+                  var availableHeight = Math.max(1, (viewport ? viewport.height : document.documentElement.clientHeight) - 20);
+                  var scale = Math.min(1.12, availableWidth / rotatedWidth, availableHeight / rotatedHeight);
+                  if (!Number.isFinite(scale) || scale <= 0) scale = 1;
+                  document.documentElement.style.setProperty('--device-scale', String(scale));
+                };
+                var scheduleDeviceScale = function() { window.requestAnimationFrame(updateDeviceScale); };
+                window.addEventListener('resize', scheduleDeviceScale, {passive:true});
+                window.addEventListener('orientationchange', scheduleDeviceScale, {passive:true});
+                if (window.visualViewport) {
+                  window.visualViewport.addEventListener('resize', scheduleDeviceScale, {passive:true});
+                }
+                if (window.ResizeObserver) {
+                  new ResizeObserver(scheduleDeviceScale).observe(document.documentElement);
+                }
+                scheduleDeviceScale();
               }
             })();
         """.trimIndent()
@@ -450,7 +497,9 @@ class MainActivity : android.app.Activity() {
                   BUTTON_START: 'Enter',
                   BUTTON_SELECT: 'Escape',
                   BUTTON_L1: game ? 'ArrowLeft' : 'PageUp',
-                  BUTTON_R1: game ? 'ArrowRight' : 'PageDown'
+                  BUTTON_R1: game ? 'ArrowRight' : 'PageDown',
+                  BUTTON_L2: game ? (tetris ? 'ArrowDown' : ' ') : 'PageUp',
+                  BUTTON_R2: game ? ' ' : 'PageDown'
                 };
                 var key=map[token] || token;
                 var frame=activeAppFrame();
@@ -480,6 +529,12 @@ class MainActivity : android.app.Activity() {
         KeyEvent.KEYCODE_BUTTON_SELECT -> "BUTTON_SELECT"
         KeyEvent.KEYCODE_BUTTON_L1 -> "BUTTON_L1"
         KeyEvent.KEYCODE_BUTTON_R1 -> "BUTTON_R1"
+        KeyEvent.KEYCODE_BUTTON_L2 -> "BUTTON_L2"
+        KeyEvent.KEYCODE_BUTTON_R2 -> "BUTTON_R2"
+        KeyEvent.KEYCODE_BUTTON_C -> "BUTTON_L2"
+        KeyEvent.KEYCODE_BUTTON_Z -> "BUTTON_R2"
+        KeyEvent.KEYCODE_BUTTON_THUMBL -> "BUTTON_SELECT"
+        KeyEvent.KEYCODE_BUTTON_THUMBR -> "BUTTON_START"
         else -> null
     }
 
@@ -507,10 +562,13 @@ class MainActivity : android.app.Activity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private fun axisValue(event: MotionEvent, axis: Int, hatAxis: Int): Float {
-        val stick = event.getAxisValue(axis)
-        val hat = event.getAxisValue(hatAxis)
-        return if (abs(stick) >= abs(hat)) stick else hat
+    private fun axisValue(event: MotionEvent, vararg axes: Int): Float {
+        var strongest = 0f
+        for (axis in axes) {
+            val value = event.getAxisValue(axis)
+            if (abs(value) > abs(strongest)) strongest = value
+        }
+        return strongest
     }
 
     private fun updateJoystickKey(key: String, pressed: Boolean) {
@@ -526,14 +584,29 @@ class MainActivity : android.app.Activity() {
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_MOVE && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
-            val x = axisValue(event, MotionEvent.AXIS_X, MotionEvent.AXIS_HAT_X)
-            val y = axisValue(event, MotionEvent.AXIS_Y, MotionEvent.AXIS_HAT_Y)
+            // Standard Android gamepad axes cover Xbox, PlayStation and generic HID pads.
+            // Accept either stick for movement and the hat axes for digital D-pads.
+            val x = axisValue(event, MotionEvent.AXIS_X, MotionEvent.AXIS_RX, MotionEvent.AXIS_HAT_X)
+            val y = axisValue(event, MotionEvent.AXIS_Y, MotionEvent.AXIS_RY, MotionEvent.AXIS_HAT_Y)
             updateJoystickKey("ArrowLeft", x < -0.55f)
             updateJoystickKey("ArrowRight", x > 0.55f)
             updateJoystickKey("ArrowUp", y < -0.55f)
             updateJoystickKey("ArrowDown", y > 0.55f)
+
+            // Some controllers expose L2/R2 as analog axes instead of key codes.
+            val leftTrigger = maxOf(
+                event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+                event.getAxisValue(MotionEvent.AXIS_BRAKE)
+            )
+            val rightTrigger = maxOf(
+                event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+                event.getAxisValue(MotionEvent.AXIS_GAS)
+            )
+            updateJoystickKey("BUTTON_L2", leftTrigger > 0.55f)
+            updateJoystickKey("BUTTON_R2", rightTrigger > 0.55f)
             return true
         }
+        // Mouse move/scroll and stylus input remain native WebView events.
         return super.dispatchGenericMotionEvent(event)
     }
 
@@ -649,6 +722,17 @@ class MainActivity : android.app.Activity() {
         if (hasFocus) {
             enterImmersiveMode()
             if (::webView.isInitialized && !webView.hasFocus()) webView.requestFocus()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enterImmersiveMode()
+        if (::webView.isInitialized) {
+            webView.post {
+                applyViewportFix()
+                webView.requestFocus()
+            }
         }
     }
     override fun onSaveInstanceState(outState: Bundle) { webView.saveState(outState); super.onSaveInstanceState(outState) }
