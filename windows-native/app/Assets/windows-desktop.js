@@ -91,12 +91,15 @@
     if (phone.nav.current && phone.nav.current()) return;
     if (phone.lock && phone.lock.isLocked && phone.lock.isLocked()) return;
     if (phone.device && phone.device.isUnavailable && phone.device.isUnavailable()) return;
-    if (phone.notifications.isOpen && phone.notifications.isOpen()) return;
 
     var screen = document.getElementById("screen");
     if (screen && screen.classList.contains("is-recents")) return;
 
+    var notificationsOpen = !!(phone.notifications.isOpen && phone.notifications.isOpen());
+
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      // Do not switch home pages while the quick-settings shade is open.
+      if (notificationsOpen) return;
       var current = Number(phone.home.currentPage ? phone.home.currentPage() : 0) || 0;
       var next = current + (event.key === "ArrowRight" ? 1 : -1);
       if (next < 0 || next > 1) return;
@@ -109,7 +112,8 @@
     if (event.key === "ArrowDown") {
       event.preventDefault();
       event.stopImmediatePropagation();
-      phone.notifications.shade(true);
+      // The same key opens the shade when closed and closes it when open.
+      phone.notifications.shade(!notificationsOpen);
     }
   }, true);
 })();
