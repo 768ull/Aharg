@@ -112,8 +112,7 @@ namespace Algorithomus.Windows
 
                 // Paint the WebView2 surface dark before the original game HTML is ready;
                 // this avoids the temporary white browser canvas on first launch.
-                Browser.CoreWebView2Controller.DefaultBackgroundColor =
-                    System.Drawing.Color.FromArgb(5, 7, 12);
+                Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(5, 7, 12);
 
                 CoreWebView2 core = Browser.CoreWebView2;
                 core.Settings.IsScriptEnabled = true;
