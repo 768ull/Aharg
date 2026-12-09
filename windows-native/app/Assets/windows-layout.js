@@ -1,4 +1,7 @@
 (function () {
+  // The phone layout belongs only to the outer simulator document. Child app
+  // iframes keep their own original CSS and viewport without desktop overrides.
+  if (window !== window.top) return;
   if (window.__algorithomusWindowsLayoutInstalled) return;
   window.__algorithomusWindowsLayoutInstalled = true;
 
@@ -28,6 +31,11 @@
             originalWarningObserver.disconnect();
             originalWarningObserver = null;
           }
+          try {
+            if (window.chrome && window.chrome.webview) {
+              window.chrome.webview.postMessage("algorithomus:original-warning-dismissed");
+            }
+          } catch (_) {}
         }
       }, true);
     }
