@@ -14,7 +14,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, Table, TableStyle, Image as PdfImage
 
-IMG={".png",".jpg",".jpeg",".gif",".webp",".bmp",".tif",".tiff",".ico",".icns",".svg",".svgz",".avif",".heic",".heif",".jxl",".apng",".jfif",".wbmp",".xml"}
+IMG={".png",".jpg",".jpeg",".gif",".webp",".bmp",".tif",".tiff",".ico",".icns",".svg",".svgz",".avif",".heic",".heif",".jxl",".apng",".jfif",".wbmp"}
 AUD={".mp3",".wav",".wave",".m4a",".aac",".ogg",".oga",".opus",".flac",".mid",".midi",".amr",".3ga",".aiff",".aif",".wma"}
 VID={".mp4",".m4v",".mov",".webm",".mkv",".avi",".mpeg",".mpg",".3gp",".3g2",".wmv",".flv",".ts",".mts",".m2ts",".ogv"}
 
@@ -294,7 +294,7 @@ def media_pdf(items, path, version, styles):
                 raise RuntimeError(f"Imagem cortada ou página vazia na página {index + 1}.")
         for index in range(check.embfile_count()):
             name = check.embfile_info(index).get("name", "").lower()
-            if PurePosixPath(name).suffix not in IMG:
+            if PurePosixPath(name).suffix not in IMG and PurePosixPath(name).suffix != ".xml":
                 raise RuntimeError(f"Anexo que não é imagem: {name}")
             check.embfile_get(index)
     finally:
