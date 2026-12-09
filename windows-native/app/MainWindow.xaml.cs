@@ -743,7 +743,7 @@ namespace Algorithomus.Windows
             string exact = Path.GetFullPath(Path.Combine(_localRoot, relative));
             string root = Path.GetFullPath(_localRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (exact.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(exact))
-                return exact;
+                return null; // The normal virtual-host mapping serves valid exact paths.
             string[] parts = relative.Replace('\\', '/').Split('/');
             string[] rootFolders = { "assets", "apps", "css", "js" };
             for (int i = 0; i < parts.Length; i++)
