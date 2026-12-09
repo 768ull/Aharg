@@ -1,12 +1,12 @@
 # Documentos PDF do Algorithomus
 
-O workflow \`.github/workflows/documentation-pdfs.yml\` gera dois PDFs independentes após uma compilação Android/Googlebook concluída com sucesso. Também pode ser executado manualmente em GitHub Actions.
+O workflow `.github/workflows/documentation-pdfs.yml` gera dois PDFs independentes após uma compilação Android/Googlebook concluída com sucesso. Também é executado automaticamente quando o gerador ou esta documentação é alterado.
 
-1. **Algorithomus-Midias-e-Imagens-APK** - catálogo dos arquivos de imagem, áudio e vídeo encontrados nos APKs Android e Googlebook. Cada item recebe uma página com edição de origem, caminho dentro do APK, tipo MIME, tamanho e SHA-256. O binário original é incorporado como anexo do PDF. Os arquivos são inventariados separadamente por edição; nenhum duplicado entre os dois APKs é eliminado.
+1. **Algorithomus-Imagens-APK** - galeria com todas as imagens encontradas separadamente nos APKs Android e Googlebook. O PDF contém somente imagens: nenhum áudio ou vídeo aparece como página ou anexo. Cada imagem ocupa uma página inteira na sua proporção original, sem cortes, esticamento, legendas ou páginas em branco. Os arquivos originais de imagem ficam anexados ao PDF para preservação integral. Imagens animadas mostram o primeiro quadro na página, mas o original animado permanece anexado.
 2. **Algorithomus-Historia-e-Desenvolvimento** - visão geral da experiência web original, preparação do conteúdo offline e desenvolvimento das aplicações Windows, Android e Googlebook OS.
 
-Os PDFs são publicados numa release separada com o padrão \`Documentacao-Algorithomus-<versão>\` e também ficam como artefatos do GitHub Actions.
+Os PDFs são publicados numa release separada com o padrão `Documentacao-Algorithomus-<versão>` e também ficam como artefatos do GitHub Actions.
 
-Em **Actions > Generate Algorithomus PDF documents > Run workflow**, deixe a tag vazia para usar a release Android-Googlebook mais recente ou informe uma tag específica, como \`Android-Googlebook-1.0.9\`.
+Em **Actions > Generate Algorithomus PDF documents > Run workflow**, deixe a tag vazia para usar a release Android-Googlebook mais recente ou informe uma tag específica, como `Android-Googlebook-1.0.9`.
 
-O gerador calcula SHA-256, compara a quantidade de anexos do PDF com a quantidade de arquivos detectados e verifica se existe uma página de catálogo para cada item. A geração falha se faltar um anexo ou uma página.
+O gerador valida que existe exatamente uma imagem visível por página, que a imagem ocupa a página sem cortes, que o número de páginas corresponde ao número de imagens e que todos os anexos são arquivos de imagem. Se qualquer imagem não puder ser renderizada, a geração falha em vez de publicar uma página branca.
