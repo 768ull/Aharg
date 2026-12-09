@@ -180,7 +180,7 @@ class MainActivity : android.app.Activity() {
                     'html,body { width:100% !important; height:100% !important; min-height:100% !important; overflow:hidden !important; }',
                     '.stage { position:fixed !important; inset:0 !important; width:100vw !important; height:100dvh !important; min-height:100dvh !important; margin:0 !important; padding:10px !important; display:flex !important; align-items:center !important; justify-content:center !important; overflow:hidden !important; box-sizing:border-box !important; }',
                     '.device { transform-origin:center center !important; rotate:0deg !important; flex:none !important; }',
-                    '@media (orientation:landscape) { .device { rotate:90deg !important; } }',
+                    '@media (orientation:landscape) { .device { rotate:var(--device-landscape-rotation,-90deg) !important; } }',
                     '@media (orientation:portrait) { .device { rotate:0deg !important; } }'
                   ].join(' ');
                   (document.head || document.documentElement).appendChild(layoutStyle);
@@ -190,6 +190,17 @@ class MainActivity : android.app.Activity() {
                   var device = document.getElementById('device');
                   if (!device) return;
                   var landscape = window.matchMedia && window.matchMedia('(orientation: landscape)').matches;
+                  // screen.orientation.angle tells which way the handset was turned.
+                  // Apply the inverse quarter-turn so the simulated phone remains upright
+                  // in both landscape directions instead of appearing upside down.
+                  var screenAngle = NaN;
+                  try {
+                    if (window.screen && window.screen.orientation) screenAngle = Number(window.screen.orientation.angle);
+                    if (!Number.isFinite(screenAngle) && typeof window.orientation === 'number') screenAngle = Number(window.orientation);
+                  } catch (_) {}
+                  screenAngle = Number.isFinite(screenAngle) ? ((screenAngle % 360) + 360) % 360 : 90;
+                  var landscapeRotation = screenAngle === 270 ? '90deg' : '-90deg';
+                  document.documentElement.style.setProperty('--device-landscape-rotation', landscapeRotation);
                   var naturalWidth = device.offsetWidth || 336;
                   var naturalHeight = device.offsetHeight || 656;
                   var rotatedWidth = landscape ? naturalHeight : naturalWidth;
@@ -204,6 +215,9 @@ class MainActivity : android.app.Activity() {
                 var scheduleDeviceScale = function() { window.requestAnimationFrame(updateDeviceScale); };
                 window.addEventListener('resize', scheduleDeviceScale, {passive:true});
                 window.addEventListener('orientationchange', scheduleDeviceScale, {passive:true});
+                if (window.screen && window.screen.orientation && window.screen.orientation.addEventListener) {
+                  window.screen.orientation.addEventListener('change', scheduleDeviceScale);
+                }
                 if (window.visualViewport) {
                   window.visualViewport.addEventListener('resize', scheduleDeviceScale, {passive:true});
                 }
