@@ -55,6 +55,12 @@ namespace Algorithomus.Windows
         public MainWindow()
         {
             InitializeComponent();
+
+            // Configure the dark surface before WebView2 initializes. Keep the
+            // empty browser hidden until the first local page has completed.
+            Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(5, 7, 12);
+            Browser.Visibility = Visibility.Collapsed;
+
             _httpClient.Timeout = TimeSpan.FromSeconds(8);
             _networkTimer.Interval = TimeSpan.FromSeconds(25);
             _networkTimer.Tick += async (sender, args) => await RefreshConnectionAsync(false);
@@ -109,10 +115,6 @@ namespace Algorithomus.Windows
                     await CoreWebView2Environment.CreateAsync(null, userDataFolder);
                 _webViewEnvironment = environment;
                 await Browser.EnsureCoreWebView2Async(environment);
-
-                // Paint the WebView2 surface dark before the original game HTML is ready;
-                // this avoids the temporary white browser canvas on first launch.
-                Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(5, 7, 12);
 
                 CoreWebView2 core = Browser.CoreWebView2;
                 core.Settings.IsScriptEnabled = true;
@@ -647,6 +649,8 @@ namespace Algorithomus.Windows
                     _activeOrigin = currentPage.GetLeftPart(UriPartial.Authority);
                 }
                 LoadingOverlay.Visibility = Visibility.Collapsed;
+                // Reveal the browser only after the first document is ready.
+                Browser.Visibility = Visibility.Visible;
                 Browser.Focus();
                 return;
             }
