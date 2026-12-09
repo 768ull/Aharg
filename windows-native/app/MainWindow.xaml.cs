@@ -38,12 +38,14 @@ namespace Algorithomus.Windows
         private string _localRoot;
         private string _storageDirectory;
         private string _storageScriptId;
-        private CoreWebView2Environment _webViewEnvironment;
         private HwndSource _windowSource;
         private string _activeOrigin;
         private Uri _serverUri;
         private bool _webViewReady;
         private bool _isLocalMode = true;
+        private volatile bool _networkReconnectPending;
+        private bool _originalWarningAcknowledged;
+        private bool _isNavigatingToServer;
         private bool _isClosing;
         private bool _allowClose;
         private bool _closeInProgress;
@@ -61,10 +63,11 @@ namespace Algorithomus.Windows
             Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(5, 7, 12);
             Browser.Visibility = Visibility.Hidden;
 
-            _httpClient.Timeout = TimeSpan.FromSeconds(8);
-            _networkTimer.Interval = TimeSpan.FromSeconds(25);
+            _httpClient.Timeout = TimeSpan.FromSeconds(4);
+            _networkTimer.Interval = TimeSpan.FromSeconds(5);
             _networkTimer.Tick += async (sender, args) => await RefreshConnectionAsync(false);
             NetworkChange.NetworkAvailabilityChanged += NetworkAvailabilityChanged;
+            NetworkChange.NetworkAddressChanged += NetworkAddressChanged;
             try { SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged; }
             catch { }
         }
@@ -113,7 +116,6 @@ namespace Algorithomus.Windows
 
                 CoreWebView2Environment environment =
                     await CoreWebView2Environment.CreateAsync(null, userDataFolder);
-                _webViewEnvironment = environment;
                 await Browser.EnsureCoreWebView2Async(environment);
 
                 CoreWebView2 core = Browser.CoreWebView2;
@@ -123,14 +125,13 @@ namespace Algorithomus.Windows
                 core.Settings.IsStatusBarEnabled = false;
                 core.Settings.AreDefaultContextMenusEnabled = true;
 
+                // Use the WebView2 virtual-host mapping directly, just like the
+                // original Windows builds and Android's WebViewAssetLoader. Do not
+                // intercept app iframe URLs or folder-style app routes here.
                 core.SetVirtualHostNameToFolderMapping(
                     LocalHostName,
                     _localRoot,
                     CoreWebView2HostResourceAccessKind.Allow);
-                core.AddWebResourceRequestedFilter(
-                    "https://" + LocalHostName + "/*",
-                    CoreWebView2WebResourceContext.All);
-                core.WebResourceRequested += Core_WebResourceRequested;
 
                 string assetDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets");
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(
@@ -151,6 +152,9 @@ namespace Algorithomus.Windows
                 // is the first screen; no second native dialog or network wait is inserted.
                 await NavigateToLocalCopyAsync();
                 _networkTimer.Start();
+                // Check connectivity after the local page is already on screen.
+                // This records an outage without interrupting the original warning.
+                _ = RefreshConnectionAsync(false);
             }
             catch (Exception ex)
             {
@@ -314,11 +318,19 @@ namespace Algorithomus.Windows
             try
             {
                 using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, _serverUri))
-                using (HttpResponseMessage response = await _httpClient.SendAsync(
-                    request,
-                    HttpCompletionOption.ResponseHeadersRead))
                 {
-                    return (int)response.StatusCode < 500;
+                    request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
+                    {
+                        NoCache = true,
+                        NoStore = true
+                    };
+                    request.Headers.Pragma.ParseAdd("no-cache");
+                    using (HttpResponseMessage response = await _httpClient.SendAsync(
+                        request,
+                        HttpCompletionOption.ResponseHeadersRead))
+                    {
+                        return (int)response.StatusCode < 500;
+                    }
                 }
             }
             catch
@@ -332,7 +344,11 @@ namespace Algorithomus.Windows
             if (!_webViewReady || _isClosing)
                 return;
 
-            await _refreshLock.WaitAsync();
+            // Network events can arrive in bursts. Skip overlapping probes rather
+            // than queueing several delayed navigations behind one another.
+            if (!await _refreshLock.WaitAsync(0))
+                return;
+
             try
             {
                 bool serverAvailable = await IsServerReachableAsync();
@@ -342,19 +358,38 @@ namespace Algorithomus.Windows
                 if (serverAvailable)
                 {
                     StatusText.Text = "Servidor conectado";
-                    // Keep the packaged game stable: do not reload from local to
-                    // online automatically after the original in-game warning.
-                    // F5 explicitly switches to the online server when available.
-                    if (forceNavigation)
+
+                    // Do not replace the first local page while the original warning
+                    // is still awaiting the user's confirmation. After an actual
+                    // outage, reconnect automatically once that warning was dismissed.
+                    bool reconnectAfterOutage =
+                        _networkReconnectPending &&
+                        _originalWarningAcknowledged &&
+                        _isLocalMode &&
+                        !_isNavigatingToServer;
+
+                    if (forceNavigation || reconnectAfterOutage)
                     {
+                        _isNavigatingToServer = true;
                         _isLocalMode = false;
                         LoadingText.Text = "Conectando ao servidor Algorithomus...";
                         LoadingOverlay.Visibility = Visibility.Visible;
-                        await NavigateWithStorageAsync(_serverUri.AbsoluteUri);
+                        try
+                        {
+                            await NavigateWithStorageAsync(_serverUri.AbsoluteUri);
+                        }
+                        catch
+                        {
+                            _isNavigatingToServer = false;
+                            _networkReconnectPending = true;
+                            await NavigateToLocalCopyAsync();
+                        }
                     }
                 }
                 else
                 {
+                    _networkReconnectPending = true;
+                    _isNavigatingToServer = false;
                     StatusText.Text = "Modo offline — arquivos locais";
                     if (forceNavigation || !_isLocalMode)
                         await NavigateToLocalCopyAsync();
@@ -372,6 +407,7 @@ namespace Algorithomus.Windows
                 return;
 
             _isLocalMode = true;
+            _isNavigatingToServer = false;
             LoadingText.Text = "Abrindo a versão local incluída no instalador...";
             await NavigateWithStorageAsync(LocalIndexUrl);
         }
@@ -590,6 +626,14 @@ namespace Algorithomus.Windows
                 return;
             }
 
+            if (message == "algorithomus:original-warning-dismissed")
+            {
+                _originalWarningAcknowledged = true;
+                if (_networkReconnectPending)
+                    _ = RefreshConnectionAsync(false);
+                return;
+            }
+
             Uri source;
             if (!Uri.TryCreate(e.Source, UriKind.Absolute, out source))
                 return;
@@ -648,6 +692,13 @@ namespace Algorithomus.Windows
                 {
                     _activeOrigin = currentPage.GetLeftPart(UriPartial.Authority);
                 }
+
+                if (!_isLocalMode)
+                {
+                    _networkReconnectPending = false;
+                    _isNavigatingToServer = false;
+                }
+
                 LoadingOverlay.Visibility = Visibility.Collapsed;
                 // Reveal the browser only after the first document is ready.
                 Browser.Visibility = Visibility.Visible;
@@ -657,6 +708,8 @@ namespace Algorithomus.Windows
 
             if (!_isLocalMode)
             {
+                _networkReconnectPending = true;
+                _isNavigatingToServer = false;
                 StatusText.Text = "Servidor indisponível — usando arquivos locais";
                 _ = NavigateToLocalCopyFromEventAsync();
             }
@@ -665,74 +718,6 @@ namespace Algorithomus.Windows
                 LoadingText.Text = "A cópia local não conseguiu abrir. Feche e abra o aplicativo novamente.";
                 LoadingOverlay.Visibility = Visibility.Visible;
             }
-        }
-
-        private void Core_WebResourceRequested(object sender, CoreWebView2WebResourceRequestedEventArgs e)
-        {
-            try
-            {
-                Uri requestUri;
-                if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out requestUri) ||
-                    !String.Equals(requestUri.Host, LocalHostName, StringComparison.OrdinalIgnoreCase))
-                    return;
-
-                string filePath = ResolveLocalResourceFallback(requestUri);
-                if (String.IsNullOrEmpty(filePath))
-                    return; // Let WebView2 serve the exact mapped path or its normal 404.
-
-                string mimeType = System.Web.MimeMapping.GetMimeMapping(filePath);
-                Stream content = new MemoryStream(File.ReadAllBytes(filePath), false);
-                e.Response = _webViewEnvironment.CreateWebResourceResponse(
-                    content,
-                    200,
-                    "OK",
-                    "Content-Type: " + mimeType + "\r\nCache-Control: no-cache\r\n");
-            }
-            catch (Exception ex)
-            {
-                try
-                {
-                    string log = Path.Combine(_storageDirectory ?? AppDomain.CurrentDomain.BaseDirectory,
-                        "offline-resource-errors.log");
-                    File.AppendAllText(log, DateTime.UtcNow.ToString("o") + " " + ex + Environment.NewLine);
-                }
-                catch { }
-            }
-        }
-
-        private string ResolveLocalResourceFallback(Uri requestUri)
-        {
-            if (String.IsNullOrEmpty(_localRoot))
-                return null;
-
-            string relative = Uri.UnescapeDataString(requestUri.AbsolutePath.TrimStart('/'))
-                .Replace('/', Path.DirectorySeparatorChar);
-            string exact = Path.GetFullPath(Path.Combine(_localRoot, relative));
-            string root = Path.GetFullPath(_localRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            if (exact.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(exact))
-                return null; // The normal virtual-host mapping serves valid exact paths.
-            string[] parts = relative.Replace('\\', '/').Split('/');
-            string[] rootFolders = { "assets", "apps", "css", "js" };
-            for (int i = 0; i < parts.Length; i++)
-            {
-                bool isRootFolder = false;
-                for (int j = 0; j < rootFolders.Length; j++)
-                {
-                    if (String.Equals(parts[i], rootFolders[j], StringComparison.OrdinalIgnoreCase))
-                    {
-                        isRootFolder = true;
-                        break;
-                    }
-                }
-                if (!isRootFolder)
-                    continue;
-
-                string suffix = String.Join(Path.DirectorySeparatorChar.ToString(), parts, i, parts.Length - i);
-                string candidate = Path.GetFullPath(Path.Combine(_localRoot, suffix));
-                if (candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(candidate))
-                    return candidate;
-            }
-            return null;
         }
 
         private void Core_NewWindowRequested(object sender, CoreWebView2NewWindowRequestedEventArgs e)
@@ -800,8 +785,29 @@ namespace Algorithomus.Windows
             if (_isClosing)
                 return;
 
-            Dispatcher.BeginInvoke(new Action(async () =>
-                await RefreshConnectionAsync(false)));
+            if (!e.IsAvailable)
+                _networkReconnectPending = true;
+            QueueNetworkRefresh();
+        }
+
+        private void NetworkAddressChanged(object sender, EventArgs e)
+        {
+            if (_isClosing)
+                return;
+
+            QueueNetworkRefresh();
+        }
+
+        private void QueueNetworkRefresh()
+        {
+            if (_isClosing || Dispatcher.HasShutdownStarted)
+                return;
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_isClosing)
+                    _ = RefreshConnectionAsync(false);
+            }));
         }
 
         private async void Reload_Click(object sender, RoutedEventArgs e)
@@ -906,6 +912,7 @@ namespace Algorithomus.Windows
             _isClosing = true;
             _networkTimer.Stop();
             NetworkChange.NetworkAvailabilityChanged -= NetworkAvailabilityChanged;
+            NetworkChange.NetworkAddressChanged -= NetworkAddressChanged;
             try { SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged; }
             catch { }
             if (_windowSource != null)
