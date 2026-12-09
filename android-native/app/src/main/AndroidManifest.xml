@@ -13,7 +13,8 @@
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|keyboard"
+            android:screenOrientation="portrait"
+            android:configChanges="keyboardHidden|keyboard"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
