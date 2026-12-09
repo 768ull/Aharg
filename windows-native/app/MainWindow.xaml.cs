@@ -339,7 +339,7 @@ namespace Algorithomus.Windows
             }
         }
 
-        private async Task RefreshConnectionAsync(bool forceNavigation)
+        private async Task RefreshConnectionAsync(bool userInitiated, bool serverAddressChanged = false)
         {
             if (!_webViewReady || _isClosing)
                 return;
@@ -368,7 +368,14 @@ namespace Algorithomus.Windows
                         _isLocalMode &&
                         !_isNavigatingToServer;
 
-                    if (forceNavigation || reconnectAfterOutage)
+                    bool shouldConnectToServer =
+                        _isLocalMode &&
+                        _originalWarningAcknowledged &&
+                        (userInitiated || reconnectAfterOutage);
+                    bool shouldApplyChangedServer =
+                        !_isLocalMode && serverAddressChanged;
+
+                    if (shouldConnectToServer || shouldApplyChangedServer)
                     {
                         _isNavigatingToServer = true;
                         _isLocalMode = false;
@@ -391,7 +398,7 @@ namespace Algorithomus.Windows
                     _networkReconnectPending = true;
                     _isNavigatingToServer = false;
                     StatusText.Text = "Modo offline — arquivos locais";
-                    if (forceNavigation || !_isLocalMode)
+                    if (!_isLocalMode)
                         await NavigateToLocalCopyAsync();
                 }
             }
@@ -425,6 +432,20 @@ namespace Algorithomus.Windows
             Uri target;
             if (!Uri.TryCreate(url, UriKind.Absolute, out target))
                 throw new InvalidOperationException("O endereço do Algorithomus é inválido.");
+
+            // Flush the current page before reading the shared snapshot. This keeps
+            // the warning acknowledgement and the latest browser state when changing
+            // between the local package and the online server.
+            if (!String.IsNullOrEmpty(_activeOrigin))
+            {
+                try
+                {
+                    await Browser.ExecuteScriptAsync(
+                        "try { if (window.__algorithomusPersistNow) window.__algorithomusPersistNow(true); } catch (e) {}");
+                    await Task.Delay(120);
+                }
+                catch { }
+            }
 
             _activeOrigin = target.GetLeftPart(UriPartial.Authority);
             string savedJson = "{}";
@@ -810,12 +831,25 @@ namespace Algorithomus.Windows
             }));
         }
 
+        private async Task RefreshConnectionFromUserAsync()
+        {
+            Uri previousServerUri = _serverUri;
+            Uri configuredServerUri = ReadConfiguredServerUri();
+            bool serverAddressChanged = previousServerUri == null ||
+                !String.Equals(
+                    previousServerUri.AbsoluteUri,
+                    configuredServerUri.AbsoluteUri,
+                    StringComparison.OrdinalIgnoreCase);
+
+            _serverUri = configuredServerUri;
+            await RefreshConnectionAsync(true, serverAddressChanged);
+        }
+
         private async void Reload_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                _serverUri = ReadConfiguredServerUri();
-                await RefreshConnectionAsync(true);
+                await RefreshConnectionFromUserAsync();
             }
             catch (Exception ex)
             {
@@ -889,8 +923,7 @@ namespace Algorithomus.Windows
                 e.Handled = true;
                 try
                 {
-                    _serverUri = ReadConfiguredServerUri();
-                    await RefreshConnectionAsync(true);
+                    await RefreshConnectionFromUserAsync();
                 }
                 catch (Exception ex)
                 {
