@@ -25,7 +25,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 150
     env:
-      APP_VERSION: "1.0.13"
+      APP_VERSION: "1.0.14"
 
     steps:
       - name: Checkout repository
@@ -111,6 +111,11 @@ jobs:
           if (-not $appSource.Contains('_networkTimer.Interval = TimeSpan.FromSeconds(5);')) {
             throw "A verificação automática de conectividade precisa ocorrer a cada cinco segundos."
           }
+          if (-not $appSource.Contains('private async Task RefreshConnectionFromUserAsync()') -or
+              -not $appSource.Contains('bool shouldConnectToServer') -or
+              $appSource.Contains('if (forceNavigation || reconnectAfterOutage)')) {
+            throw "O F5 deve verificar e alternar o modo de conexão somente quando necessário, sem recarregar desnecessariamente a página."
+          }
           if ($appSource.Contains('AddWebResourceRequestedFilter') -or $appSource.Contains('Core_WebResourceRequested')) {
             throw "O WebView2 deve usar o mapeamento nativo de host virtual, sem interceptação customizada dos arquivos de aplicativos."
           }
@@ -146,8 +151,11 @@ jobs:
             if (-not $windowsAssetsPrep.Contains($requiredAssetFeature)) { throw "A preparação Windows dos aplicativos está incompleta: $requiredAssetFeature" }
           }
           $layoutSource = Get-Content "windows-native/app/Assets/windows-layout.js" -Raw
-          foreach ($requiredLayoutFeature in @('if (window !== window.top) return;', 'algorithomus-windows-force-original-warning', '#intro-warn{z-index:2147483646!important;}', 'algorithomus:original-warning-dismissed')) {
+          foreach ($requiredLayoutFeature in @('if (window !== window.top) return;', 'algorithomus-windows-force-original-warning', '#intro-warn{z-index:2147483646!important;}', 'algorithomus:original-warning-dismissed', 'restoreOriginalWarningState', 'algorithomus.windows.originalWarningDismissed')) {
             if (-not $layoutSource.Contains($requiredLayoutFeature)) { throw "Fluxo de abertura original incompleto: $requiredLayoutFeature" }
+          }
+          if (-not $layoutSource.Contains('window.__algorithomusPersistNow(true)')) {
+            throw "A confirmação do aviso original deve ser salva antes de uma possível troca de origem."
           }
           if ($layoutSource.Contains('.intro-white,.intro-whiteout,.intro-blink,.boot-flash')) {
             throw "Os efeitos de flash originais do jogo não podem ser desativados pelo aplicativo Windows."
@@ -250,7 +258,7 @@ jobs:
       - name: Compile compact and full offline Windows installers
         shell: pwsh
         run: |
-          $env:APP_VERSION = "1.0.13"
+          $env:APP_VERSION = "1.0.14"
           $compiler = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $compiler)) {
             $found = Get-ChildItem "C:\Program Files (x86)" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -264,8 +272,8 @@ jobs:
           & $compiler "/DOfflineBuild=1" "windows-native/installer/Algorithomus.iss"
           if ($LASTEXITCODE -ne 0) { throw "A compilação do instalador offline completo falhou." }
 
-          $compact = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Setup-1.0.13.exe"
-          $offline = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Offline-Setup-1.0.13.exe"
+          $compact = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Setup-1.0.14.exe"
+          $offline = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Offline-Setup-1.0.14.exe"
           if (-not (Test-Path $compact)) { throw "O instalador compacto não foi criado." }
           if (-not (Test-Path $offline)) { throw "O instalador offline completo não foi criado." }
 
@@ -288,32 +296,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $compact = "dist/Algorithomus-Windows-Setup-1.0.13.exe"
-          $compactChecksum = "dist/Algorithomus-Windows-Setup-1.0.13.sha256.txt"
-          $offline = "dist/Algorithomus-Windows-Offline-Setup-1.0.13.exe"
-          $offlineChecksum = "dist/Algorithomus-Windows-Offline-Setup-1.0.13.sha256.txt"
+          $compact = "dist/Algorithomus-Windows-Setup-1.0.14.exe"
+          $compactChecksum = "dist/Algorithomus-Windows-Setup-1.0.14.sha256.txt"
+          $offline = "dist/Algorithomus-Windows-Offline-Setup-1.0.14.exe"
+          $offlineChecksum = "dist/Algorithomus-Windows-Offline-Setup-1.0.14.sha256.txt"
 
           $compactHash = (Get-FileHash $compact -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$compactHash  Algorithomus-Windows-Setup-1.0.13.exe" | Set-Content -Path $compactChecksum -Encoding ascii
+          "$compactHash  Algorithomus-Windows-Setup-1.0.14.exe" | Set-Content -Path $compactChecksum -Encoding ascii
           $offlineHash = (Get-FileHash $offline -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$offlineHash  Algorithomus-Windows-Offline-Setup-1.0.13.exe" | Set-Content -Path $offlineChecksum -Encoding ascii
+          "$offlineHash  Algorithomus-Windows-Offline-Setup-1.0.14.exe" | Set-Content -Path $offlineChecksum -Encoding ascii
 
-          $tag = "Windows-Setup-1.0.13"
-          $notes = "Algorithomus para Windows 1.0.13. Corrige a demora para entrar na tela inicial: o WebView2 não fica mais oculto até NavigationCompleted. Ele permanece visível desde o início e recebe o fundo escuro no construtor, antes da criação do CoreWebView2, permitindo que a página original do jogo e seu aviso apareçam assim que o DOM estiver pronto. Remove a espera artificial que mantinha apenas o fundo preto durante o carregamento inicial. Mantém o aviso original vermelho, sem tela extra; mantém os efeitos de flash originais. Inclui os ajustes da versão 1.0.12: rotas diretas para index.html nos aplicativos internos, CSS de layout restrito ao documento principal, carregamento offline pelo mapeamento nativo WebView2 e reconexão automática ao servidor após queda e retorno da internet, acompanhando eventos de rede e verificando o servidor a cada cinco segundos. Mantém o salvamento automático e os instaladores compacto e offline para Windows 10/11 x64."
+          $tag = "Windows-Setup-1.0.14"
+          $notes = "Algorithomus para Windows 1.0.14. Corrige o F5 para verificar e alternar entre conexão online e arquivos locais somente quando necessário, sem recarregar a página quando o modo atual continua válido. Preserva a confirmação do aviso original entre as trocas de origem e descarrega o salvamento automático antes da navegação. Corrige a demora para entrar na tela inicial: o WebView2 não fica mais oculto até NavigationCompleted. Ele permanece visível desde o início e recebe o fundo escuro no construtor, antes da criação do CoreWebView2, permitindo que a página original do jogo e seu aviso apareçam assim que o DOM estiver pronto. Remove a espera artificial que mantinha apenas o fundo preto durante o carregamento inicial. Mantém o aviso original vermelho, sem tela extra; mantém os efeitos de flash originais. Inclui os ajustes da versão 1.0.12: rotas diretas para index.html nos aplicativos internos, CSS de layout restrito ao documento principal, carregamento offline pelo mapeamento nativo WebView2 e reconexão automática ao servidor após queda e retorno da internet, acompanhando eventos de rede e verificando o servidor a cada cinco segundos. Mantém o salvamento automático e os instaladores compacto e offline para Windows 10/11 x64."
 
-          gh release create $tag $compact $compactChecksum $offline $offlineChecksum --repo "$env:GITHUB_REPOSITORY" --title "Algorithomus para Windows 1.0.13" --notes $notes --prerelease --target ${{ github.sha }}
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao criar a Release Windows 1.0.13." }
+          gh release create $tag $compact $compactChecksum $offline $offlineChecksum --repo "$env:GITHUB_REPOSITORY" --title "Algorithomus para Windows 1.0.14" --notes $notes --prerelease --target ${{ github.sha }}
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao criar a Release Windows 1.0.14." }
 
           gh release view $tag --repo "$env:GITHUB_REPOSITORY" --json url,assets --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
 
       - name: Save both installers as workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Algorithomus-Windows-Installers-1.0.13
+          name: Algorithomus-Windows-Installers-1.0.14
           path: |
-            dist/Algorithomus-Windows-Setup-1.0.13.exe
-            dist/Algorithomus-Windows-Setup-1.0.13.sha256.txt
-            dist/Algorithomus-Windows-Offline-Setup-1.0.13.exe
-            dist/Algorithomus-Windows-Offline-Setup-1.0.13.sha256.txt
+            dist/Algorithomus-Windows-Setup-1.0.14.exe
+            dist/Algorithomus-Windows-Setup-1.0.14.sha256.txt
+            dist/Algorithomus-Windows-Offline-Setup-1.0.14.exe
+            dist/Algorithomus-Windows-Offline-Setup-1.0.14.sha256.txt
           if-no-files-found: error
           retention-days: 30
