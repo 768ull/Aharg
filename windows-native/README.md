@@ -14,7 +14,7 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 - Leitura de controles compatíveis pela Gamepad API do WebView2, com encaminhamento dos comandos aos jogos integrados reconhecidos.
 - Cópia offline completa do Algorithomus, extraída e verificada a partir dos mesmos pacotes originais usados para preparar a versão Android; as rotas dos aplicativos são convertidas para apontar diretamente ao respectivo `index.html`, e o WebView2 usa o mapeamento nativo de host virtual sem interceptar os recursos.
 - O jogo abre diretamente na página original e mostra o aviso original de luzes piscantes, com o botão original; não existe uma segunda tela de aviso do Windows.
-- Durante a inicialização, a superfície ainda vazia do WebView2 fica oculta sobre o fundo escuro nativo; ela só aparece depois que a primeira página local termina de carregar, evitando a tela branca antes do aviso original.
+- O WebView2 permanece visível desde a abertura, com fundo escuro definido antes da inicialização; o aviso original pode aparecer assim que o documento estiver pronto, sem esperar o término de toda a navegação.
 - Os efeitos de flash que pertencem ao próprio jogo permanecem inalterados; o aplicativo não os desativa.
 - Cabeçalho, status e botão X do aplicativo Windows usam contraste reforçado para permanecerem legíveis.
 - Entrada por toque no telefone virtual e redimensionamento automático quando a tela do notebook/tablet muda de orientação ou resolução no Windows 10/11.
