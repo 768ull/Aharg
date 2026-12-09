@@ -38,6 +38,7 @@ namespace Algorithomus.Windows
         private string _localRoot;
         private string _storageDirectory;
         private string _storageScriptId;
+        private string _warningAcknowledgementScriptId;
         private HwndSource _windowSource;
         private string _activeOrigin;
         private Uri _serverUri;
@@ -471,6 +472,20 @@ namespace Algorithomus.Windows
             string script = template.Replace("__ALG_STORAGE_LITERAL__", savedJson);
 
             CoreWebView2 core = Browser.CoreWebView2;
+
+            if (!String.IsNullOrEmpty(_warningAcknowledgementScriptId))
+            {
+                try { core.RemoveScriptToExecuteOnDocumentCreated(_warningAcknowledgementScriptId); }
+                catch { }
+                _warningAcknowledgementScriptId = null;
+            }
+            if (_originalWarningAcknowledged)
+            {
+                _warningAcknowledgementScriptId =
+                    await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                        "window.__algorithomusOriginalWarningAlreadyDismissed = true;");
+            }
+
             if (!String.IsNullOrEmpty(_storageScriptId))
             {
                 try { core.RemoveScriptToExecuteOnDocumentCreated(_storageScriptId); }
