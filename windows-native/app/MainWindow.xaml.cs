@@ -6,7 +6,6 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -44,32 +43,6 @@ namespace Algorithomus.Windows
         private bool _isClosing;
         private bool _allowClose;
         private bool _closeInProgress;
-        private readonly List<TaskbarWindowState> _taskbarWindows = new List<TaskbarWindowState>();
-        private bool _taskbarStateCaptured;
-
-        private const int SwHide = 0;
-        private const int SwShow = 5;
-
-        private sealed class TaskbarWindowState
-        {
-            public IntPtr Handle;
-            public bool WasVisible;
-        }
-
-        private delegate bool EnumWindowsCallback(IntPtr windowHandle, IntPtr lParam);
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr lParam);
-
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern int GetClassName(IntPtr windowHandle, StringBuilder className, int maxCount);
-
-        [DllImport("user32.dll")]
-        private static extern bool IsWindowVisible(IntPtr windowHandle);
-
-        [DllImport("user32.dll")]
-        private static extern bool ShowWindow(IntPtr windowHandle, int command);
-
         private string LocalIndexUrl
         {
             get { return "https://" + LocalHostName + "/index.html"; }
@@ -82,17 +55,12 @@ namespace Algorithomus.Windows
             _networkTimer.Interval = TimeSpan.FromSeconds(25);
             _networkTimer.Tick += async (sender, args) => await RefreshConnectionAsync(false);
             NetworkChange.NetworkAvailabilityChanged += NetworkAvailabilityChanged;
-            AppDomain.CurrentDomain.ProcessExit += CurrentDomain_ProcessExit;
-        }
-
-        private void CurrentDomain_ProcessExit(object sender, EventArgs e)
-        {
-            try { RestoreWindowsTaskbar(); }
-            catch { }
         }
 
         private void ApplyFullscreenBounds()
         {
+            // The app covers the taskbar, but never hides or disables Windows Shell.
+            // This lets the Windows key open Start normally over the game.
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             WindowState = WindowState.Normal;
@@ -102,48 +70,6 @@ namespace Algorithomus.Windows
             Top = SystemParameters.VirtualScreenTop;
             Width = SystemParameters.PrimaryScreenWidth;
             Height = SystemParameters.PrimaryScreenHeight;
-            HideWindowsTaskbar();
-        }
-
-        private void HideWindowsTaskbar()
-        {
-            if (!_taskbarStateCaptured)
-            {
-                _taskbarWindows.Clear();
-                EnumWindows(delegate(IntPtr handle, IntPtr lParam)
-                {
-                    StringBuilder className = new StringBuilder(128);
-                    GetClassName(handle, className, className.Capacity);
-                    string name = className.ToString();
-                    if (name == "Shell_TrayWnd" || name == "Shell_SecondaryTrayWnd")
-                    {
-                        _taskbarWindows.Add(new TaskbarWindowState
-                        {
-                            Handle = handle,
-                            WasVisible = IsWindowVisible(handle)
-                        });
-                    }
-                    return true;
-                }, IntPtr.Zero);
-                _taskbarStateCaptured = true;
-            }
-
-            foreach (TaskbarWindowState taskbar in _taskbarWindows)
-            {
-                if (taskbar.WasVisible)
-                    ShowWindow(taskbar.Handle, SwHide);
-            }
-        }
-
-        private void RestoreWindowsTaskbar()
-        {
-            foreach (TaskbarWindowState taskbar in _taskbarWindows)
-            {
-                if (taskbar.WasVisible)
-                    ShowWindow(taskbar.Handle, SwShow);
-            }
-            _taskbarWindows.Clear();
-            _taskbarStateCaptured = false;
         }
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -767,7 +693,6 @@ namespace Algorithomus.Windows
             }
 
             _isClosing = true;
-            RestoreWindowsTaskbar();
             _networkTimer.Stop();
             NetworkChange.NetworkAvailabilityChanged -= NetworkAvailabilityChanged;
             _httpClient.Dispose();
