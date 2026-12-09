@@ -59,7 +59,7 @@ class MainActivity : android.app.Activity() {
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            fitsSystemWindows = BuildConfig.GOOGLEBOOK_EDITION
+            fitsSystemWindows = false
         }
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -357,18 +357,9 @@ class MainActivity : android.app.Activity() {
     }
 
     private fun enterImmersiveMode() {
-        if (BuildConfig.GOOGLEBOOK_EDITION) {
-            // Keep the Googlebook desktop window chrome and system navigation visible.
-            window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                window.setDecorFitsSystemWindows(true)
-            }
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
-            window.statusBarColor = Color.rgb(16, 16, 16)
-            window.navigationBarColor = Color.rgb(16, 16, 16)
-            return
-        }
-
+        // Both APK editions use the same immersive fullscreen presentation.
+        // Googlebook keeps its desktop keyboard, pointer and resizable-activity
+        // behavior; fullscreen only hides the Android system bars.
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
