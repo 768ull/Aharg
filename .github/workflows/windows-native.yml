@@ -77,6 +77,20 @@ jobs:
           if (-not (Test-Path (Join-Path $publishDirectory "Assets/www/js/main.js"))) { throw "O módulo JavaScript principal não foi incluído." }
           if (-not (Test-Path (Join-Path $publishDirectory "Assets/windows-desktop.js"))) { throw "Os atalhos de teclado do Windows não foram incluídos." }
           if (-not (Test-Path (Join-Path $publishDirectory "Assets/windows-storage.js"))) { throw "O salvamento automático local não foi incluído." }
+          $appSource = Get-Content "windows-native/app/MainWindow.xaml.cs" -Raw
+          $messageHandlerCount = [regex]::Matches($appSource, "private void Core_WebMessageReceived\s*\(").Count
+          if ($messageHandlerCount -ne 1) { throw "Deve existir exatamente um manipulador de mensagens WebView2." }
+          if (-not $appSource.Contains("browser-storage.json")) { throw "O arquivo de backup local não foi configurado." }
+
+          $windowMarkup = Get-Content "windows-native/app/MainWindow.xaml" -Raw
+          foreach ($required in @('WindowStyle="None"', 'ShowInTaskbar="False"', 'Topmost="True"', 'Activated="Window_Activated"', 'Content="×"')) {
+            if (-not $windowMarkup.Contains($required)) { throw "Configuração de tela cheia/saída ausente: $required" }
+          }
+
+          node --check windows-native/app/Assets/windows-desktop.js
+          if ($LASTEXITCODE -ne 0) { throw "O script de atalhos de teclado contém erro de sintaxe." }
+          node --check windows-native/app/Assets/windows-storage.js
+          if ($LASTEXITCODE -ne 0) { throw "O script de salvamento automático contém erro de sintaxe." }
 
           function Get-PeMachine([string]$Path) {
             $stream = [System.IO.File]::OpenRead($Path)
@@ -208,7 +222,7 @@ jobs:
           "$offlineHash  Algorithomus-Windows-Offline-Setup-1.0.4.exe" | Set-Content -Path $offlineChecksum -Encoding ascii
 
           $tag = "Windows-Setup-1.0.4"
-          $notes = "Algorithomus para Windows 1.0.4. O download principal, Algorithomus-Windows-Setup-1.0.4.exe, é o instalador compacto: inclui o aplicativo e todos os arquivos offline do jogo, mas usa pequenos instaladores web para obter .NET Framework 4.8 e WebView2 somente se estiverem ausentes. Nesse caso, a instalação das dependências precisa de internet. A alternativa Algorithomus-Windows-Offline-Setup-1.0.4.exe inclui também os pacotes Microsoft completos e instala sem internet. Ambas as opções mantêm os arquivos locais do jogo e o modo offline após a instalação. Suporta Windows 10 x64 (versão 1809 ou posterior) e Windows 11 x64. Aplicativo desktop WPF com mouse, teclado, touchpad e toque; as versões Android permanecem separadas."
+          $notes = "Algorithomus para Windows 1.0.4. Esta versão adiciona tela cheia imersiva sem moldura/botão Iniciar visível durante o jogo, botão X integrado ao cabeçalho do aplicativo, saída por Esc e Alt+F4, setas esquerda/direita para trocar a página inicial do telefone e seta para baixo para abrir a central de notificações/controles rápidos. As setas não são interceptadas quando um aplicativo/jogo está aberto. Os dados localStorage do telefone são salvos automaticamente em arquivo local e restaurados na próxima abertura, compartilhados entre os modos online e offline. O download principal, Algorithomus-Windows-Setup-1.0.4.exe, é o instalador compacto: inclui o aplicativo e todos os arquivos offline do jogo, mas usa pequenos instaladores web para obter .NET Framework 4.8 e WebView2 somente se estiverem ausentes. Nesse caso, a instalação das dependências precisa de internet. A alternativa Algorithomus-Windows-Offline-Setup-1.0.4.exe inclui também os pacotes Microsoft completos e instala sem internet. Suporta Windows 10 x64 (versão 1809 ou posterior) e Windows 11 x64."
 
           gh release create $tag $compact $compactChecksum $offline $offlineChecksum --repo "$env:GITHUB_REPOSITORY" --title "Algorithomus para Windows 1.0.4" --notes $notes --prerelease --target ${{ github.sha }}
           if ($LASTEXITCODE -ne 0) { throw "Falha ao criar a Release Windows 1.0.4." }
