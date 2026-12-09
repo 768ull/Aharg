@@ -2,18 +2,26 @@
   "use strict";
   var initialStorage = __ALG_STORAGE_LITERAL__;
 
-  function restoreStorage() {
-    if (window !== window.top || !initialStorage || typeof initialStorage !== "object") return;
+  function currentOriginStorage() {
+    if (!initialStorage || typeof initialStorage !== "object") return {};
+    if (initialStorage.origins && typeof initialStorage.origins === "object") {
+      return initialStorage.origins[location.origin] || {};
+    }
+    // Compatibility with the old single-origin snapshot format.
+    return initialStorage;
+  }
+
+  function restoreOne(storage, values) {
+    if (!storage || !values || typeof values !== "object") return;
     try {
-      Object.keys(initialStorage).forEach(function (key) {
-        var value = initialStorage[key];
-        // Accept an older per-origin backup as well as the new shared snapshot.
+      Object.keys(values).forEach(function (key) {
+        var value = values[key];
         if (typeof value === "string") {
-          localStorage.setItem(key, value);
+          storage.setItem(key, value);
         } else if (value && typeof value === "object") {
           Object.keys(value).forEach(function (nestedKey) {
             if (typeof value[nestedKey] === "string") {
-              localStorage.setItem(nestedKey, value[nestedKey]);
+              storage.setItem(nestedKey, value[nestedKey]);
             }
           });
         }
@@ -21,43 +29,56 @@
     } catch (_) {}
   }
 
-  restoreStorage();
+  var saved = currentOriginStorage();
+  if (saved && typeof saved === "object") {
+    restoreOne(window.localStorage, saved.localStorage || saved);
+    restoreOne(window.sessionStorage, saved.sessionStorage);
+  }
 
   var StoragePrototype = window.Storage && window.Storage.prototype;
   var saveTimer = 0;
-  var dirty = false;
+  var lastSnapshot = "";
 
-  function collectStorage() {
+  function collectOne(storage) {
     var values = {};
     try {
-      for (var i = 0; i < localStorage.length; i++) {
-        var key = localStorage.key(i);
-        if (key !== null) values[key] = localStorage.getItem(key);
+      for (var i = 0; i < storage.length; i++) {
+        var key = storage.key(i);
+        if (key !== null) values[key] = storage.getItem(key);
       }
     } catch (_) {}
     return values;
   }
 
+  function collectStorage() {
+    return {
+      localStorage: collectOne(window.localStorage),
+      sessionStorage: collectOne(window.sessionStorage)
+    };
+  }
+
   function persistNow(force) {
-    if (!force && !dirty) return;
-    dirty = false;
     try {
+      var values = collectStorage();
+      var serialized = JSON.stringify(values);
+      if (!force && serialized === lastSnapshot) return;
+      if (serialized.length > 12000000) return;
+      if (serialized === lastSnapshot && !force) return;
+      lastSnapshot = serialized;
       if (!window.chrome || !window.chrome.webview) return;
       window.chrome.webview.postMessage(JSON.stringify({
         type: "algorithomus-storage",
         origin: location.origin,
-        values: collectStorage()
+        values: values
       }));
     } catch (_) {}
   }
 
   function scheduleSave() {
-    dirty = true;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () { persistNow(false); }, 200);
+    saveTimer = setTimeout(function () { persistNow(false); }, 250);
   }
 
-  // Save localStorage changes from the phone and its embedded same-origin apps.
   if (StoragePrototype && !StoragePrototype.__algorithomusPersistent) {
     try {
       var originalSetItem = StoragePrototype.setItem;
@@ -66,15 +87,15 @@
 
       StoragePrototype.setItem = function (key, value) {
         originalSetItem.call(this, key, value);
-        if (this === window.localStorage) scheduleSave();
+        if (this === window.localStorage || this === window.sessionStorage) scheduleSave();
       };
       StoragePrototype.removeItem = function (key) {
         originalRemoveItem.call(this, key);
-        if (this === window.localStorage) scheduleSave();
+        if (this === window.localStorage || this === window.sessionStorage) scheduleSave();
       };
       StoragePrototype.clear = function () {
         originalClear.call(this);
-        if (this === window.localStorage) scheduleSave();
+        if (this === window.localStorage || this === window.sessionStorage) scheduleSave();
       };
       Object.defineProperty(StoragePrototype, "__algorithomusPersistent", {
         value: true,
@@ -90,9 +111,8 @@
     if (document.visibilityState === "hidden") persistNow(true);
   });
 
-  if (window === window.top) {
-    window.__algorithomusPersistNow = function () { persistNow(true); };
-    window.setInterval(function () { persistNow(false); }, 2500);
-    window.setTimeout(function () { persistNow(true); }, 700);
-  }
+  window.__algorithomusPersistNow = function () { persistNow(true); };
+  // Forced periodic snapshots also detect direct Storage property assignments.
+  window.setInterval(function () { persistNow(true); }, 2000);
+  window.setTimeout(function () { persistNow(true); }, 800);
 })();
