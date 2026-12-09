@@ -100,6 +100,7 @@
 
         <Grid Grid.Row="1" Background="#05070C">
             <wv2:WebView2 x:Name="Browser"
+                           Visibility="Collapsed"
                            Focusable="True"
                            PreviewTouchDown="Browser_PreviewTouchDown"
                            PreviewMouseDown="Browser_PreviewMouseDown"
