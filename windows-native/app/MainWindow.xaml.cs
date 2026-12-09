@@ -498,6 +498,18 @@ namespace Algorithomus.Windows
                 return;
             }
 
+            if (message == "algorithomus:configure-server")
+            {
+                Dispatcher.BeginInvoke(new Action(() => ConfigureServer_Click(this, new RoutedEventArgs())));
+                return;
+            }
+
+            if (message == "algorithomus:reload")
+            {
+                Dispatcher.BeginInvoke(new Action(() => Reload_Click(this, new RoutedEventArgs())));
+                return;
+            }
+
             Uri source;
             if (!Uri.TryCreate(e.Source, UriKind.Absolute, out source))
                 return;
