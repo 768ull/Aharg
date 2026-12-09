@@ -112,7 +112,7 @@ jobs:
           node --check android-native/app/src/googlebook/assets/googlebook-desktop.js
           node --check android-native/app/src/googlebook/assets/googlebook-gamepad.js
       - name: Build Android and Googlebook release APKs
-        run: gradle --no-daemon --stacktrace -p android-native :app:assembleAndroidRelease :app:assembleGooglebookRelease
+        run: gradle --no-daemon --stacktrace -p android-native :app:assembleAndroidRelease :app:assembleGooglebookRelease :app:assembleAndroidCapture :app:assembleGooglebookCapture
       - name: Sign APK with V1, V2, V3 and V4
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -164,8 +164,14 @@ jobs:
           APK="android-native/app/build/outputs/apk/android/release/Algorithomus-Android-Native-1.0.9.apk"
           GOOGLEBOOK_UNSIGNED="android-native/app/build/outputs/apk/googlebook/release/app-googlebook-release-unsigned.apk"
           GOOGLEBOOK_APK="android-native/app/build/outputs/apk/googlebook/release/Algorithomus-Googlebook-OS-1.0.9.apk"
+          ANDROID_CAPTURE_UNSIGNED="android-native/app/build/outputs/apk/android/capture/app-android-capture-unsigned.apk"
+          ANDROID_CAPTURE_APK="android-native/app/build/outputs/apk/android/capture/Algorithomus-Android-Capture-1.0.9.apk"
+          GOOGLEBOOK_CAPTURE_UNSIGNED="android-native/app/build/outputs/apk/googlebook/capture/app-googlebook-capture-unsigned.apk"
+          GOOGLEBOOK_CAPTURE_APK="android-native/app/build/outputs/apk/googlebook/capture/Algorithomus-Googlebook-Capture-1.0.9.apk"
           test -s "$ANDROID_UNSIGNED"
           test -s "$GOOGLEBOOK_UNSIGNED"
+          test -s "$ANDROID_CAPTURE_UNSIGNED"
+          test -s "$GOOGLEBOOK_CAPTURE_UNSIGNED"
 
           for entry in "android:$ANDROID_UNSIGNED:$APK" "googlebook:$GOOGLEBOOK_UNSIGNED:$GOOGLEBOOK_APK"; do
             IFS=: read -r edition unsigned output <<< "$entry"
@@ -187,8 +193,29 @@ jobs:
             grep -q "Verified using v4 scheme (APK Signature Scheme v4): true" "$RUNNER_TEMP/$edition-apk-verify.txt"
             test -s "$output.idsig"
           done
+          # Temporary capture builds enable WebView DevTools solely for CDP-based screenshots.
+          # They use the same application IDs as production but are never published as installable releases.
+          for entry in "android:$ANDROID_CAPTURE_UNSIGNED:$ANDROID_CAPTURE_APK" "googlebook:$GOOGLEBOOK_CAPTURE_UNSIGNED:$GOOGLEBOOK_CAPTURE_APK"; do
+            IFS=: read -r edition unsigned output <<< "$entry"
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks "$KEYSTORE" \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --key-pass env:ANDROID_KEY_PASSWORD \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --v4-signing-enabled true \
+              --out "$output" "$unsigned"
+            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs --min-sdk-version 23 \
+              --v4-signature-file "$output.idsig" "$output" >/dev/null
+            test -s "$output.idsig"
+          done
+
           echo "APK=$APK" >> "$GITHUB_ENV"
           echo "GOOGLEBOOK_APK=$GOOGLEBOOK_APK" >> "$GITHUB_ENV"
+          echo "ANDROID_CAPTURE_APK=$ANDROID_CAPTURE_APK" >> "$GITHUB_ENV"
+          echo "GOOGLEBOOK_CAPTURE_APK=$GOOGLEBOOK_CAPTURE_APK" >> "$GITHUB_ENV"
       - name: Publish Android and Googlebook APKs together
         env:
           GH_TOKEN: ${{ github.token }}
@@ -221,5 +248,9 @@ jobs:
             android-native/app/build/outputs/apk/android/release/Algorithomus-Android-Native-1.0.9.apk.idsig
             android-native/app/build/outputs/apk/googlebook/release/Algorithomus-Googlebook-OS-1.0.9.apk
             android-native/app/build/outputs/apk/googlebook/release/Algorithomus-Googlebook-OS-1.0.9.apk.idsig
+            android-native/app/build/outputs/apk/android/capture/Algorithomus-Android-Capture-1.0.9.apk
+            android-native/app/build/outputs/apk/android/capture/Algorithomus-Android-Capture-1.0.9.apk.idsig
+            android-native/app/build/outputs/apk/googlebook/capture/Algorithomus-Googlebook-Capture-1.0.9.apk
+            android-native/app/build/outputs/apk/googlebook/capture/Algorithomus-Googlebook-Capture-1.0.9.apk.idsig
           if-no-files-found: error
           retention-days: 30
