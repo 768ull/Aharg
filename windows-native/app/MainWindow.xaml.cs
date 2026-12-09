@@ -243,7 +243,7 @@ namespace Algorithomus.Windows
                 throw new InvalidOperationException("O endereço do Algorithomus é inválido.");
 
             _activeOrigin = target.GetLeftPart(UriPartial.Authority);
-            string snapshotPath = GetStorageSnapshotPath(_activeOrigin);
+            string snapshotPath = GetStorageSnapshotPath();
             string savedJson = "{}";
             try
             {
@@ -278,14 +278,11 @@ namespace Algorithomus.Windows
             core.Navigate(target.AbsoluteUri);
         }
 
-        private string GetStorageSnapshotPath(string origin)
+        private string GetStorageSnapshotPath()
         {
-            using (SHA256 sha = SHA256.Create())
-            {
-                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(origin));
-                string name = BitConverter.ToString(hash).Replace("-", String.Empty);
-                return Path.Combine(_storageDirectory, name + ".json");
-            }
+            // One shared snapshot keeps local data consistent when switching
+            // between the online site and the packaged offline copy.
+            return Path.Combine(_storageDirectory, "browser-storage.json");
         }
 
         private static string ToJavaScriptStringLiteral(string value)
@@ -340,7 +337,7 @@ namespace Algorithomus.Windows
 
             try
             {
-                string destination = GetStorageSnapshotPath(sourceOrigin);
+                string destination = GetStorageSnapshotPath();
                 string temporary = destination + ".tmp";
                 File.WriteAllText(temporary, message, Encoding.UTF8);
                 if (File.Exists(destination))
