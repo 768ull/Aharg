@@ -1,10 +1,12 @@
 name: Capture Algorithomus app screens with Android virtual device
 
 on:
-  workflow_run:
-    workflows: ["Build Algorithomus Android Native APK"]
-    types: [completed]
+  push:
     branches: [main]
+    paths:
+      - ".github/workflows/capture-app-screenshots.yml"
+      - "android-native/tools/capture_app_screenshots.py"
+  workflow_dispatch:
 
 permissions:
   actions: read
@@ -17,14 +19,38 @@ concurrency:
 jobs:
   capture:
     name: Capture Android and Googlebook PNG screenshots
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - name: Checkout the exact APK source revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
+
+      - name: Wait for the Android APK build for this commit
+        id: apk-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 80); do
+            RUNS="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow android-native.yml --branch main --event push --commit "$GITHUB_SHA" --limit 10 --json databaseId,status,conclusion)"
+            RUN_ID="$(printf '%s' "$RUNS" | jq -r '[.[] | select(.status == "completed" and .conclusion == "success")][0].databaseId // empty')"
+            if [[ -n "$RUN_ID" ]]; then
+              echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+              echo "Build Android concluído: $RUN_ID"
+              exit 0
+            fi
+            FAILED="$(printf '%s' "$RUNS" | jq -r '[.[] | select(.status == "completed" and .conclusion != "success")][0] | if . then (.conclusion // "failed") else empty end')"
+            if [[ -n "$FAILED" ]]; then
+              echo "::error::A compilação Android deste commit terminou com $FAILED."
+              exit 1
+            fi
+            echo "Aguardando compilação Android deste commit (tentativa $attempt/80)..."
+            sleep 15
+          done
+          echo "::error::A compilação Android deste commit não terminou no prazo."
+          exit 1
 
       - name: Download temporary screenshot APKs from the build run
         uses: actions/download-artifact@v4
@@ -32,7 +58,7 @@ jobs:
           name: Algorithomus-Android-and-Googlebook-1.0.9
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ steps.apk-run.outputs.run_id }}
           path: capture-input
 
       - name: Check screenshot APKs
@@ -88,7 +114,7 @@ jobs:
             gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES"
           else
             gh release create "$RELEASE_TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" \
-              --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES" --target "${{ github.event.workflow_run.head_sha }}"
+              --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES" --target "${{ github.sha }}"
           fi
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             --json url,assets --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
