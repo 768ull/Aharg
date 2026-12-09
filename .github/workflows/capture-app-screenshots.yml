@@ -24,15 +24,15 @@ jobs:
       - name: Checkout the exact APK source revision
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Download temporary screenshot APKs from the build run
         uses: actions/download-artifact@v4
         with:
           name: Algorithomus-Android-and-Googlebook-1.0.9
-          github-token: \${{ github.token }}
-          repository: \${{ github.repository }}
-          run-id: \${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
           path: capture-input
 
       - name: Check screenshot APKs
@@ -44,6 +44,9 @@ jobs:
           test -n "$GOOGLEBOOK_APK" && test -s "$GOOGLEBOOK_APK"
           echo "Android capture APK: $ANDROID_APK"
           echo "Googlebook capture APK: $GOOGLEBOOK_APK"
+
+      - name: Validate screenshot automation script
+        run: python3 -m py_compile android-native/tools/capture_app_screenshots.py
 
       - name: Install the Android DevTools client
         run: python -m pip install --disable-pip-version-check websocket-client==1.8.0
@@ -80,7 +83,7 @@ jobs:
 
       - name: Publish the screenshot ZIP in GitHub Releases
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           ZIP="dist/Algorithomus-Capturas-Android-Googlebook-1.0.9.zip"
@@ -93,7 +96,7 @@ jobs:
             gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES"
           else
             gh release create "$RELEASE_TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" \
-              --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES" --target "\${{ github.event.workflow_run.head_sha }}"
+              --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES" --target "${{ github.event.workflow_run.head_sha }}"
           fi
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             --json url,assets --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
