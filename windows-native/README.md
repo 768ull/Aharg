@@ -20,7 +20,7 @@ A rede Wi-Fi, sozinha, não é um servidor de jogo. Para usar um servidor dentro
 
 O endereço é configurado em:
 
-    %APPDATA%\\Algorithomus\\server-url.txt
+    %APPDATA%\Algorithomus\server-url.txt
 
 O botão "Servidor local" abre esse arquivo no Bloco de Notas. Exemplo de endereço em uma rede local:
 
