@@ -23,7 +23,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: algorithomus-pdf-documents
+  group: algorithomus-pdf-images-corrected
   cancel-in-progress: false
 
 jobs:
@@ -135,8 +135,8 @@ jobs:
           TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
-          DOCS_TAG="Documentacao-Algorithomus-$VERSION"
-          TITLE="Documentação Algorithomus - versão $VERSION"
+          DOCS_TAG="Documentacao-Algorithomus-$VERSION-Corrigido"
+          TITLE="Documentação Algorithomus - versão $VERSION (imagens corrigidas)"
           NOTES="Dois PDFs gerados automaticamente a partir dos APKs da release $SOURCE_TAG.
 
           1. Algorithomus-Imagens-APK-$VERSION.pdf: galeria visual somente de imagens encontradas nas edições Android e Googlebook. Uma imagem ocupa cada página na proporção original, sem corte; os binários originais também ficam anexados. Áudios e vídeos são totalmente excluídos.
