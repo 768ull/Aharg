@@ -112,8 +112,8 @@ def main() -> None:
     if len(app_indexes) < 6:
         raise SystemExit(f"Poucos aplicativos offline completos: {len(app_indexes)} index.html encontrados.")
 
-    # The launcher opens apps dynamically in iframe URLs such as apps/messages/.
-    # Static HTML/CSS auditing alone does not validate these route strings.
+    # The launcher opens apps dynamically in iframe URLs. The Windows payload
+    # normalizes each folder URL to a concrete index.html request before auditing.
     app_config = WWW / "js" / "config.js"
     if not app_config.is_file():
         raise SystemExit("O arquivo js/config.js que registra os aplicativos não foi encontrado.")
