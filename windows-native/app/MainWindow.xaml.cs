@@ -82,6 +82,13 @@ namespace Algorithomus.Windows
             _networkTimer.Interval = TimeSpan.FromSeconds(25);
             _networkTimer.Tick += async (sender, args) => await RefreshConnectionAsync(false);
             NetworkChange.NetworkAvailabilityChanged += NetworkAvailabilityChanged;
+            AppDomain.CurrentDomain.ProcessExit += CurrentDomain_ProcessExit;
+        }
+
+        private void CurrentDomain_ProcessExit(object sender, EventArgs e)
+        {
+            try { RestoreWindowsTaskbar(); }
+            catch { }
         }
 
         private void ApplyFullscreenBounds()
@@ -414,11 +421,12 @@ namespace Algorithomus.Windows
                     origins = new Dictionary<string, object>();
                     if (snapshot.Count > 0 && !snapshot.ContainsKey("version"))
                     {
-                        origins[sourceOrigin] = new Dictionary<string, object>
-                        {
-                            { "localStorage", snapshot },
-                            { "sessionStorage", new Dictionary<string, object>() }
-                        };
+                        origins[String.IsNullOrEmpty(_activeOrigin) ? sourceOrigin : _activeOrigin] =
+                            new Dictionary<string, object>
+                            {
+                                { "localStorage", snapshot },
+                                { "sessionStorage", new Dictionary<string, object>() }
+                            };
                     }
                 }
 
