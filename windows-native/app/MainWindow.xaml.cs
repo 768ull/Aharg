@@ -1,4 +1,5 @@
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -36,6 +37,8 @@ namespace Algorithomus.Windows
         private string _localRoot;
         private string _storageDirectory;
         private string _storageScriptId;
+        private CoreWebView2Environment _webViewEnvironment;
+        private bool _startupNoticeAcknowledged;
         private string _activeOrigin;
         private Uri _serverUri;
         private bool _webViewReady;
@@ -55,6 +58,8 @@ namespace Algorithomus.Windows
             _networkTimer.Interval = TimeSpan.FromSeconds(25);
             _networkTimer.Tick += async (sender, args) => await RefreshConnectionAsync(false);
             NetworkChange.NetworkAvailabilityChanged += NetworkAvailabilityChanged;
+            try { SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged; }
+            catch { }
         }
 
         private void ApplyFullscreenBounds()
@@ -75,6 +80,9 @@ namespace Algorithomus.Windows
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
             ApplyFullscreenBounds();
+            StartupNoticeOverlay.Visibility = _startupNoticeAcknowledged ? Visibility.Collapsed : Visibility.Visible;
+            if (!_startupNoticeAcknowledged)
+                StartupNoticeContinueButton.Focus();
             try
             {
                 LoadingText.Text = "Preparando os arquivos locais e o navegador integrado...";
@@ -101,6 +109,7 @@ namespace Algorithomus.Windows
 
                 CoreWebView2Environment environment =
                     await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+                _webViewEnvironment = environment;
                 await Browser.EnsureCoreWebView2Async(environment);
 
                 CoreWebView2 core = Browser.CoreWebView2;
@@ -114,6 +123,11 @@ namespace Algorithomus.Windows
                     LocalHostName,
                     _localRoot,
                     CoreWebView2HostResourceAccessKind.Allow);
+                core.AddWebResourceRequestedFilter(
+                    "https://" + LocalHostName + "/*",
+                    CoreWebView2WebResourceContext.All);
+                core.WebResourceRequested += Core_WebResourceRequested;
+                Browser.CoreWebView2Controller.AcceleratorKeyPressed += Browser_AcceleratorKeyPressed;
 
                 string assetDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets");
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(
@@ -130,8 +144,10 @@ namespace Algorithomus.Windows
                 core.WebMessageReceived += Core_WebMessageReceived;
 
                 _webViewReady = true;
+                // Open the packaged local page immediately. The first-run safety notice
+                // is already visible above this WebView, so no network check can delay it.
+                await NavigateToLocalCopyAsync();
                 _networkTimer.Start();
-                await RefreshConnectionAsync(true);
             }
             catch (Exception ex)
             {
@@ -145,6 +161,98 @@ namespace Algorithomus.Windows
                     MessageBoxImage.Error);
                 _allowClose = true;
                 Close();
+            }
+        }
+
+        private void StartupNotice_Continue_Click(object sender, RoutedEventArgs e)
+        {
+            if (_startupNoticeAcknowledged)
+                return;
+
+            _startupNoticeAcknowledged = true;
+            StartupNoticeOverlay.Visibility = Visibility.Collapsed;
+            if (Browser != null)
+                Browser.Focus();
+
+            if (Browser != null && Browser.CoreWebView2 != null)
+            {
+                try
+                {
+                    _ = Browser.ExecuteScriptAsync(
+                        "try { if (window.__algorithomusAcknowledgeIntro) window.__algorithomusAcknowledgeIntro(); } catch (e) {}");
+                }
+                catch { }
+                _ = RefreshConnectionAsync(false);
+            }
+        }
+
+        private void Browser_PreviewTouchDown(object sender, TouchEventArgs e)
+        {
+            if (_startupNoticeAcknowledged)
+                Browser.Focus();
+        }
+
+        private void Browser_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (_startupNoticeAcknowledged)
+                Browser.Focus();
+        }
+
+        private void SystemEvents_DisplaySettingsChanged(object sender, EventArgs e)
+        {
+            if (_isClosing || Dispatcher.HasShutdownStarted)
+                return;
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_isClosing)
+                    return;
+                ApplyFullscreenBounds();
+                if (!IsActive)
+                    Topmost = false;
+                if (Browser != null)
+                    Browser.InvalidateVisual();
+                if (_webViewReady && Browser.CoreWebView2 != null)
+                {
+                    try
+                    {
+                        _ = Browser.ExecuteScriptAsync(
+                            "try { window.dispatchEvent(new Event('resize')); if (window.visualViewport) window.visualViewport.dispatchEvent(new Event('resize')); } catch (e) {}");
+                    }
+                    catch { }
+                }
+            }));
+        }
+
+        private void DispatchVolumeCommand(string direction)
+        {
+            if (!_webViewReady || Browser == null || Browser.CoreWebView2 == null)
+                return;
+            try
+            {
+                string safeDirection = direction == "up" ? "up" : "down";
+                _ = Browser.ExecuteScriptAsync(
+                    "try { if (window.__algorithomusHandleVolumeKey) window.__algorithomusHandleVolumeKey('" +
+                    safeDirection + "'); } catch (e) {}");
+            }
+            catch { }
+        }
+
+        private void Browser_AcceleratorKeyPressed(object sender, CoreWebView2AcceleratorKeyPressedEventArgs e)
+        {
+            if (e.KeyEventKind != CoreWebView2KeyEventKind.KeyDown &&
+                e.KeyEventKind != CoreWebView2KeyEventKind.SystemKeyDown)
+                return;
+
+            if (e.VirtualKey == 0xAF) // VK_VOLUME_UP
+            {
+                e.Handled = true;
+                Dispatcher.BeginInvoke(new Action(() => DispatchVolumeCommand("up")));
+            }
+            else if (e.VirtualKey == 0xAE) // VK_VOLUME_DOWN
+            {
+                e.Handled = true;
+                Dispatcher.BeginInvoke(new Action(() => DispatchVolumeCommand("down")));
             }
         }
 
@@ -209,7 +317,7 @@ namespace Algorithomus.Windows
 
         private async Task RefreshConnectionAsync(bool forceNavigation)
         {
-            if (!_webViewReady || _isClosing)
+            if (!_webViewReady || _isClosing || !_startupNoticeAcknowledged)
                 return;
 
             await _refreshLock.WaitAsync();
@@ -527,6 +635,15 @@ namespace Algorithomus.Windows
                     _activeOrigin = currentPage.GetLeftPart(UriPartial.Authority);
                 }
                 LoadingOverlay.Visibility = Visibility.Collapsed;
+                if (_startupNoticeAcknowledged)
+                {
+                    try
+                    {
+                        _ = Browser.ExecuteScriptAsync(
+                            "try { if (window.__algorithomusAcknowledgeIntro) window.__algorithomusAcknowledgeIntro(); } catch (e) {}");
+                    }
+                    catch { }
+                }
                 return;
             }
 
@@ -540,6 +657,75 @@ namespace Algorithomus.Windows
                 LoadingText.Text = "A cópia local não conseguiu abrir. Feche e abra o aplicativo novamente.";
                 LoadingOverlay.Visibility = Visibility.Visible;
             }
+        }
+
+        private void Core_WebResourceRequested(object sender, CoreWebView2WebResourceRequestedEventArgs e)
+        {
+            try
+            {
+                Uri requestUri;
+                if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out requestUri) ||
+                    !String.Equals(requestUri.Host, LocalHostName, StringComparison.OrdinalIgnoreCase))
+                    return;
+
+                string filePath = ResolveLocalResourceFallback(requestUri);
+                if (String.IsNullOrEmpty(filePath))
+                    return; // Let WebView2 serve the exact mapped path or its normal 404.
+
+                string mimeType = System.Web.MimeMapping.GetMimeMapping(filePath);
+                Stream content = new MemoryStream(File.ReadAllBytes(filePath), false);
+                e.Response = _webViewEnvironment.CreateWebResourceResponse(
+                    content,
+                    200,
+                    "OK",
+                    "Content-Type: " + mimeType + "\\r\\nCache-Control: no-cache\\r\\n");
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    string log = Path.Combine(_storageDirectory ?? AppDomain.CurrentDomain.BaseDirectory,
+                        "offline-resource-errors.log");
+                    File.AppendAllText(log, DateTime.UtcNow.ToString("o") + " " + ex + Environment.NewLine);
+                }
+                catch { }
+            }
+        }
+
+        private string ResolveLocalResourceFallback(Uri requestUri)
+        {
+            if (String.IsNullOrEmpty(_localRoot))
+                return null;
+
+            string relative = Uri.UnescapeDataString(requestUri.AbsolutePath.TrimStart('/'))
+                .Replace('/', Path.DirectorySeparatorChar);
+            string exact = Path.GetFullPath(Path.Combine(_localRoot, relative));
+            string root = Path.GetFullPath(_localRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (exact.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(exact))
+                return exact;
+
+            string[] parts = relative.Replace('\\\\', '/').Split('/');
+            string[] rootFolders = { "assets", "apps", "css", "js" };
+            for (int i = 0; i < parts.Length; i++)
+            {
+                bool isRootFolder = false;
+                for (int j = 0; j < rootFolders.Length; j++)
+                {
+                    if (String.Equals(parts[i], rootFolders[j], StringComparison.OrdinalIgnoreCase))
+                    {
+                        isRootFolder = true;
+                        break;
+                    }
+                }
+                if (!isRootFolder)
+                    continue;
+
+                string suffix = String.Join(Path.DirectorySeparatorChar.ToString(), parts, i, parts.Length - i);
+                string candidate = Path.GetFullPath(Path.Combine(_localRoot, suffix));
+                if (candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(candidate))
+                    return candidate;
+            }
+            return null;
         }
 
         private void Core_NewWindowRequested(object sender, CoreWebView2NewWindowRequestedEventArgs e)
@@ -657,6 +843,20 @@ namespace Algorithomus.Windows
 
         private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (!_startupNoticeAcknowledged && (e.Key == Key.Enter || e.Key == Key.Space))
+            {
+                e.Handled = true;
+                StartupNotice_Continue_Click(this, new RoutedEventArgs());
+                return;
+            }
+
+            if (e.Key == Key.VolumeUp || e.Key == Key.VolumeDown)
+            {
+                e.Handled = true;
+                DispatchVolumeCommand(e.Key == Key.VolumeUp ? "up" : "down");
+                return;
+            }
+
             bool altF4 =
                 (e.Key == Key.F4 && (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt) ||
                 (e.Key == Key.System && e.SystemKey == Key.F4 &&
@@ -706,6 +906,13 @@ namespace Algorithomus.Windows
             _isClosing = true;
             _networkTimer.Stop();
             NetworkChange.NetworkAvailabilityChanged -= NetworkAvailabilityChanged;
+            try { SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged; }
+            catch { }
+            if (Browser != null && Browser.CoreWebView2Controller != null)
+            {
+                try { Browser.CoreWebView2Controller.AcceleratorKeyPressed -= Browser_AcceleratorKeyPressed; }
+                catch { }
+            }
             _httpClient.Dispose();
         }
     }
