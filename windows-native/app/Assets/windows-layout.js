@@ -4,9 +4,13 @@
 
   // Keep the game's own accessibility warning as the first screen.
   // Never create a second, native imitation of its "Entendi" dialog.
+  var originalWarningDismissed = false;
+  var originalWarningObserver = null;
+
   function installOriginalWarningFlow() {
     var root = document.documentElement;
-    if (root && !root.dataset.algorithomusWarningDismissed) {
+    if (root && !originalWarningDismissed &&
+        !root.classList.contains("algorithomus-windows-force-original-warning")) {
       root.classList.add("algorithomus-windows-force-original-warning");
     }
     if (!document.__algorithomusOriginalWarningListener) {
@@ -14,10 +18,27 @@
       document.addEventListener("click", function (event) {
         var target = event.target;
         if (target && target.closest && target.closest("#intro-warn-btn")) {
-          document.documentElement.classList.remove("algorithomus-windows-force-original-warning");
-          document.documentElement.dataset.algorithomusWarningDismissed = "1";
+          originalWarningDismissed = true;
+          var currentRoot = document.documentElement;
+          if (currentRoot) {
+            currentRoot.classList.remove("algorithomus-windows-force-original-warning");
+            currentRoot.dataset.algorithomusWarningDismissed = "1";
+          }
+          if (originalWarningObserver) {
+            originalWarningObserver.disconnect();
+            originalWarningObserver = null;
+          }
         }
       }, true);
+    }
+    if (root && window.MutationObserver && !originalWarningObserver) {
+      originalWarningObserver = new MutationObserver(function () {
+        if (!originalWarningDismissed) installOriginalWarningFlow();
+      });
+      originalWarningObserver.observe(root, {
+        attributes: true,
+        attributeFilter: ["class"]
+      });
     }
   }
 
@@ -51,6 +72,10 @@
     if (!Number.isFinite(scale) || scale <= 0) scale = 1;
     document.documentElement.style.setProperty("--device-scale", String(scale));
   }
+
+  // Install the warning/style immediately when WebView2 creates the document,
+  // then run again after layout information and the device element are available.
+  installLayout();
 
   var schedule = function () { window.requestAnimationFrame(installLayout); };
   window.addEventListener("DOMContentLoaded", schedule, { once: true });
