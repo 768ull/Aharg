@@ -43,7 +43,7 @@
 
     <Grid Background="#05070C">
         <Grid.RowDefinitions>
-            <RowDefinition Height="50" />
+            <RowDefinition Height="42" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -81,12 +81,11 @@
                                FontSize="11"
                                VerticalAlignment="Center"
                                Margin="0,0,14,0" />
-                    <Button Style="{StaticResource ToolbarButton}"
-                            Content="Recarregar"
-                            Click="Reload_Click" />
-                    <Button Style="{StaticResource ToolbarButton}"
-                            Content="Servidor local"
-                            Click="ConfigureServer_Click" />
+                    <TextBlock Text="SALVAMENTO AUTOMÁTICO"
+                               Foreground="#6F91B8"
+                               FontSize="9"
+                               VerticalAlignment="Center"
+                               Margin="0,0,12,0" />
                     <Button Style="{StaticResource ExitButton}"
                             Content="×"
                             Click="Exit_Click"
