@@ -3,14 +3,12 @@
 #define AppPublisher "Algorithomus"
 
 #ifdef OfflineBuild
-  #define SetupFileName "Algorithomus-Windows-Offline-Setup-{#AppVersion}"
-  #define WebViewInstallerPath "payload\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+    #define WebViewInstallerPath "payload\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
   #define WebViewInstallerName "MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
   #define DotNetInstallerPath "payload\NDP48-x86-x64-AllOS-ENU.exe"
   #define DotNetInstallerName "NDP48-x86-x64-AllOS-ENU.exe"
 #else
-  #define SetupFileName "Algorithomus-Windows-Setup-{#AppVersion}"
-  #define WebViewInstallerPath "payload\MicrosoftEdgeWebView2Setup.exe"
+    #define WebViewInstallerPath "payload\MicrosoftEdgeWebView2Setup.exe"
   #define WebViewInstallerName "MicrosoftEdgeWebView2Setup.exe"
   #define DotNetInstallerPath "payload\NDP48-Web.exe"
   #define DotNetInstallerName "NDP48-Web.exe"
@@ -24,12 +22,16 @@ AppPublisher={#AppPublisher}
 DefaultDirName={autopf}\Algorithomus
 DefaultGroupName=Algorithomus
 DisableProgramGroupPage=yes
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesAllowed=x64os
+ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.17763
 PrivilegesRequired=admin
 OutputDir=..\..\dist
-OutputBaseFilename={#SetupFileName}
+#ifdef OfflineBuild
+OutputBaseFilename=Algorithomus-Windows-Offline-Setup-{#AppVersion}
+#else
+OutputBaseFilename=Algorithomus-Windows-Setup-{#AppVersion}
+#endif
 SetupIconFile=..\app\Assets\Algorithomus.ico
 UninstallDisplayIcon={app}\Algorithomus.exe
 Compression=lzma2/ultra64
