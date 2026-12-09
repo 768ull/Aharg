@@ -13,10 +13,12 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 - Entrada nativa do Windows: mouse, teclado físico, touchpad de notebook e tela sensível ao toque.
 - Leitura de controles compatíveis pela Gamepad API do WebView2, com encaminhamento dos comandos aos jogos integrados reconhecidos.
 - Cópia offline completa do Algorithomus, extraída e verificada a partir dos mesmos três pacotes originais usados para preparar a versão Android; o roteador local também corrige caminhos relativos de recursos compartilhados dentro de aplicativos incorporados.
-- Aviso de segurança de luzes piscantes exibido pelo próprio Windows antes de inicializar a página, com confirmação por Enter ou Espaço.
+- O jogo abre diretamente na página original e mostra o aviso original de luzes piscantes, com o botão original; não existe uma segunda tela de aviso do Windows.
+- Os flashes brancos e a tela branca prolongada da sequência inicial são suprimidos no Windows, sem substituir o aviso ou a interface original do jogo.
+- Cabeçalho, status e botão X do aplicativo Windows usam contraste reforçado para permanecerem legíveis.
 - Entrada por toque no telefone virtual e redimensionamento automático quando a tela do notebook/tablet muda de orientação ou resolução no Windows 10/11.
 - Ícone oficial gerado a partir da arte-mestre do projeto.
-- Alternância entre o servidor configurado e os arquivos locais embutidos no instalador.
+- A cópia local abre primeiro e permanece estável; F5 conecta ao servidor configurado quando ele estiver disponível, evitando recarregar o jogo sozinho logo depois de dispensar o aviso original.
 - Salvamento automático dos dados do navegador em disco, com restauração na próxima abertura e compartilhamento da cópia de salvamento entre os modos online e offline.
 
 ## Teclas do computador
@@ -48,7 +50,7 @@ Os arquivos de salvamento não são removidos durante a atualização ou desinst
 
 ## Como funciona a conexão
 
-Ao iniciar, o aplicativo testa o endereço configurado. Se o servidor estiver acessível, usa a versão online. Se não estiver, abre a cópia offline incluída no aplicativo. Enquanto está aberto, verifica novamente a conexão a cada 25 segundos e volta ao servidor quando ele responde.
+Ao iniciar, o aplicativo abre imediatamente a cópia local incluída no instalador, sem esperar uma verificação de internet. A cópia local usa todos os arquivos de mídia e aplicativos do pacote, sem depender de Wi-Fi local. Pressione **F5** para conectar ao servidor configurado quando estiver disponível. Enquanto estiver no modo online, o aplicativo verifica a conexão a cada 25 segundos e retorna à cópia local se o servidor ficar indisponível.
 
 A rede Wi-Fi, sozinha, não é um servidor de jogo. Para usar um servidor dentro da rede local, é necessário que exista um servidor HTTP ou HTTPS ativo e acessível no computador ou dispositivo que o hospeda.
 
@@ -87,7 +89,7 @@ O workflow .github/workflows/windows-native.yml:
 
 ## Controles pelo teclado do PC
 
-- **Enter ou Espaço:** ativa o controle ou aplicativo sob o cursor do mouse; também confirma o botão focado, incluindo o aviso inicial.
+- **Enter ou Espaço:** ativa o controle ou aplicativo sob o cursor do mouse; no início, confirma o botão original “Entendi” do jogo.
 - **Setas esquerda/direita:** troca entre as páginas da tela inicial do telefone, sem capturar essas teclas enquanto um aplicativo/jogo está aberto.
 - **Seta para baixo:** abre a central de notificações/controles rápidos; pressionar novamente fecha a mesma central.
 - **Seta para cima:** abre a etapa de senha/padrão quando a tela de bloqueio do telefone está visível; pressionada novamente, executa o gesto para recolher essa etapa.
