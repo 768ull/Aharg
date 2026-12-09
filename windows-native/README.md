@@ -19,7 +19,7 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 - Cabeçalho, status e botão X do aplicativo Windows usam contraste reforçado para permanecerem legíveis.
 - Entrada por toque no telefone virtual e redimensionamento automático quando a tela do notebook/tablet muda de orientação ou resolução no Windows 10/11.
 - Ícone oficial gerado a partir da arte-mestre do projeto.
-- A cópia local abre imediatamente para preservar o aviso original. Quando o usuário já confirmou esse aviso e uma queda de internet é detectada, o Windows alterna para os arquivos locais e volta automaticamente ao servidor quando a conexão retorna; F5 também força uma nova tentativa.
+- A cópia local abre imediatamente para preservar o aviso original. Quando o usuário já confirmou esse aviso e uma queda de internet é detectada, o Windows alterna para os arquivos locais e volta automaticamente ao servidor quando a conexão retorna. A confirmação do aviso fica preservada entre os dois modos.
 - Salvamento automático dos dados do navegador em disco, com restauração na próxima abertura e compartilhamento da cópia de salvamento entre os modos online e offline.
 
 ## Teclas do computador
@@ -28,7 +28,7 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 - **Seta para baixo:** abre a área de notificações e controles rápidos do telefone, somente na tela inicial.
 - **Esc:** fecha o Algorithomus.
 - **Alt+F4:** fecha o Algorithomus.
-- **F5:** recarrega a conexão atual.
+- **F5:** verifica a conexão e alterna entre servidor e arquivos locais somente quando necessário. Se o modo atual já estiver correto, não recarrega o jogo.
 - **Ctrl+Shift+S:** abre a configuração do servidor no Bloco de Notas.
 
 As setas são deixadas para os próprios jogos e aplicativos quando eles estão abertos, para não atrapalhar a jogabilidade.
@@ -51,7 +51,7 @@ Os arquivos de salvamento não são removidos durante a atualização ou desinst
 
 ## Como funciona a conexão
 
-Ao iniciar, o aplicativo abre imediatamente a cópia local incluída no instalador, sem esperar uma verificação de internet. Assim o aviso original aparece sem atraso. Depois que o aviso for confirmado, o aplicativo acompanha a disponibilidade da rede e as mudanças de endereço do Windows, além de verificar o servidor HTTPS a cada 5 segundos. Se a internet cair, ele retorna à cópia offline; quando o servidor voltar a responder, reconecta automaticamente. A detecção também cobre o caso em que o Wi-Fi continua conectado, mas perde o acesso validado à internet. Pressione **F5** para forçar uma tentativa de conexão.
+Ao iniciar, o aplicativo abre imediatamente a cópia local incluída no instalador, sem esperar uma verificação de internet. Assim o aviso original aparece sem atraso. Depois que o aviso for confirmado, o aplicativo acompanha a disponibilidade da rede e as mudanças de endereço do Windows, além de verificar o servidor HTTPS a cada 5 segundos. Se a internet cair, ele retorna à cópia offline; quando o servidor voltar a responder, reconecta automaticamente. A detecção também cobre o caso em que o Wi-Fi continua conectado, mas perde o acesso validado à internet. Pressione **F5** para verificar a conexão: se o servidor já estiver ativo no modo atual, o jogo não será recarregado; se o modo precisar mudar, o aplicativo fará a troca e manterá a confirmação do aviso original.
 
 A rede Wi-Fi, sozinha, não é um servidor de jogo. Para usar um servidor dentro da rede local, é necessário que exista um servidor HTTP ou HTTPS ativo e acessível no computador ou dispositivo que o hospeda.
 
