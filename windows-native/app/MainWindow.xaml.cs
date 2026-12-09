@@ -59,7 +59,7 @@ namespace Algorithomus.Windows
             // Configure the dark surface before WebView2 initializes. Keep the
             // empty browser hidden until the first local page has completed.
             Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(5, 7, 12);
-            Browser.Visibility = Visibility.Collapsed;
+            Browser.Visibility = Visibility.Hidden;
 
             _httpClient.Timeout = TimeSpan.FromSeconds(8);
             _networkTimer.Interval = TimeSpan.FromSeconds(25);
