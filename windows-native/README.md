@@ -12,14 +12,14 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 - Os atalhos direcionais não interceptam os comandos dentro dos aplicativos ou dos jogos Snake e Tetris.
 - Entrada nativa do Windows: mouse, teclado físico, touchpad de notebook e tela sensível ao toque.
 - Leitura de controles compatíveis pela Gamepad API do WebView2, com encaminhamento dos comandos aos jogos integrados reconhecidos.
-- Cópia offline completa do Algorithomus, extraída e verificada a partir dos mesmos três pacotes originais usados para preparar a versão Android; o roteador local também corrige caminhos relativos de recursos compartilhados dentro de aplicativos incorporados.
+- Cópia offline completa do Algorithomus, extraída e verificada a partir dos mesmos pacotes originais usados para preparar a versão Android; o WebView2 usa o mapeamento nativo de host virtual para servir diretamente os mesmos arquivos, sem interceptar requisições dos aplicativos incorporados.
 - O jogo abre diretamente na página original e mostra o aviso original de luzes piscantes, com o botão original; não existe uma segunda tela de aviso do Windows.
 - Durante a inicialização, a superfície ainda vazia do WebView2 fica oculta sobre o fundo escuro nativo; ela só aparece depois que a primeira página local termina de carregar, evitando a tela branca antes do aviso original.
 - Os efeitos de flash que pertencem ao próprio jogo permanecem inalterados; o aplicativo não os desativa.
 - Cabeçalho, status e botão X do aplicativo Windows usam contraste reforçado para permanecerem legíveis.
 - Entrada por toque no telefone virtual e redimensionamento automático quando a tela do notebook/tablet muda de orientação ou resolução no Windows 10/11.
 - Ícone oficial gerado a partir da arte-mestre do projeto.
-- A cópia local abre primeiro e permanece estável; F5 conecta ao servidor configurado quando ele estiver disponível, evitando recarregar o jogo sozinho logo depois de dispensar o aviso original.
+- A cópia local abre imediatamente para preservar o aviso original. Quando o usuário já confirmou esse aviso e uma queda de internet é detectada, o Windows alterna para os arquivos locais e volta automaticamente ao servidor quando a conexão retorna; F5 também força uma nova tentativa.
 - Salvamento automático dos dados do navegador em disco, com restauração na próxima abertura e compartilhamento da cópia de salvamento entre os modos online e offline.
 
 ## Teclas do computador
@@ -51,7 +51,7 @@ Os arquivos de salvamento não são removidos durante a atualização ou desinst
 
 ## Como funciona a conexão
 
-Ao iniciar, o aplicativo abre imediatamente a cópia local incluída no instalador, sem esperar uma verificação de internet. A cópia local usa todos os arquivos de mídia e aplicativos do pacote, sem depender de Wi-Fi local. Pressione **F5** para conectar ao servidor configurado quando estiver disponível. Enquanto estiver no modo online, o aplicativo verifica a conexão a cada 25 segundos e retorna à cópia local se o servidor ficar indisponível.
+Ao iniciar, o aplicativo abre imediatamente a cópia local incluída no instalador, sem esperar uma verificação de internet. Assim o aviso original aparece sem atraso. Depois que o aviso for confirmado, o aplicativo acompanha a disponibilidade da rede e as mudanças de endereço do Windows, além de verificar o servidor HTTPS a cada 5 segundos. Se a internet cair, ele retorna à cópia offline; quando o servidor voltar a responder, reconecta automaticamente. A detecção também cobre o caso em que o Wi-Fi continua conectado, mas perde o acesso validado à internet. Pressione **F5** para forçar uma tentativa de conexão.
 
 A rede Wi-Fi, sozinha, não é um servidor de jogo. Para usar um servidor dentro da rede local, é necessário que exista um servidor HTTP ou HTTPS ativo e acessível no computador ou dispositivo que o hospeda.
 
