@@ -409,6 +409,14 @@ namespace Algorithomus.Windows
 
             if (e.IsSuccess)
             {
+                // Follow a server redirect (for example to a canonical host)
+                // so autosave validates the origin that WebView2 actually loaded.
+                Uri currentPage = Browser.Source;
+                if (currentPage != null &&
+                    (currentPage.Scheme == Uri.UriSchemeHttp || currentPage.Scheme == Uri.UriSchemeHttps))
+                {
+                    _activeOrigin = currentPage.GetLeftPart(UriPartial.Authority);
+                }
                 LoadingOverlay.Visibility = Visibility.Collapsed;
                 return;
             }
