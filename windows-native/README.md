@@ -12,7 +12,9 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 - Os atalhos direcionais não interceptam os comandos dentro dos aplicativos ou dos jogos Snake e Tetris.
 - Entrada nativa do Windows: mouse, teclado físico, touchpad de notebook e tela sensível ao toque.
 - Leitura de controles compatíveis pela Gamepad API do WebView2, com encaminhamento dos comandos aos jogos integrados reconhecidos.
-- Cópia offline completa do Algorithomus, extraída e verificada a partir dos mesmos três pacotes originais usados para preparar a versão Android.
+- Cópia offline completa do Algorithomus, extraída e verificada a partir dos mesmos três pacotes originais usados para preparar a versão Android; o roteador local também corrige caminhos relativos de recursos compartilhados dentro de aplicativos incorporados.
+- Aviso de segurança de luzes piscantes exibido pelo próprio Windows antes de inicializar a página, com confirmação por Enter ou Espaço.
+- Entrada por toque no telefone virtual e redimensionamento automático quando a tela do notebook/tablet muda de orientação ou resolução no Windows 10/11.
 - Ícone oficial gerado a partir da arte-mestre do projeto.
 - Alternância entre o servidor configurado e os arquivos locais embutidos no instalador.
 - Salvamento automático dos dados do navegador em disco, com restauração na próxima abertura e compartilhamento da cópia de salvamento entre os modos online e offline.
@@ -77,7 +79,7 @@ Em ambas as versões, os arquivos do próprio Algorithomus permanecem disponíve
 O workflow .github/workflows/windows-native.yml:
 1. Baixa os três pacotes-fonte originais usados pela versão Android.
 2. Extrai, mescla, deduplica e audita o site offline completo.
-3. Copia o payload auditado e gera o ícone Windows.
+3. Copia o payload auditado e gera o ícone Windows; uma segunda auditoria verifica as referências locais de todas as páginas HTML/CSS dos aplicativos.
 4. Restaura, compila e publica o aplicativo WPF com WebView2.
 5. Valida os arquivos de controle de teclado e salvamento automático, além da arquitetura x64 do executável e do carregador WebView2.
 6. Baixa os instaladores web e offline oficiais das dependências Microsoft e verifica suas assinaturas Authenticode.
@@ -88,8 +90,8 @@ O workflow .github/workflows/windows-native.yml:
 - **Enter ou Espaço:** ativa o controle ou aplicativo sob o cursor do mouse; também confirma o botão focado, incluindo o aviso inicial.
 - **Setas esquerda/direita:** troca entre as páginas da tela inicial do telefone, sem capturar essas teclas enquanto um aplicativo/jogo está aberto.
 - **Seta para baixo:** abre a central de notificações/controles rápidos; pressionar novamente fecha a mesma central.
-- **Seta para cima:** abre a etapa de senha/padrão quando a tela de bloqueio do telefone está visível.
-- **Volume + / Volume -:** usa as teclas multimídia do teclado; também aceita as teclas + e -.
+- **Seta para cima:** abre a etapa de senha/padrão quando a tela de bloqueio do telefone está visível; pressionada novamente, executa o gesto para recolher essa etapa.
+- **Volume + / Volume -:** usa as teclas multimídia do teclado, com captura nativa pelo WebView2 mesmo quando o foco está na tela de bloqueio; também aceita as teclas + e -.
 - **P:** aciona o botão lateral de energia do telefone quando a tela inicial está aberta. Teclas multimídia Power/Sleep também são aceitas quando o teclado as disponibiliza.
 - **Backspace:** botão Voltar do telefone.
 - **Home:** botão Início do telefone.
