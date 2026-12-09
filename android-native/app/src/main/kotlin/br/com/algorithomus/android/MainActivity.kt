@@ -2,7 +2,6 @@ package br.com.algorithomus.android
 
 import android.app.DownloadManager
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
@@ -167,57 +166,36 @@ class MainActivity : android.app.Activity() {
                 (document.head || document.documentElement).appendChild(touchFix);
               }
 
-              // Keep the virtual phone fully visible in both orientations.
-              // In landscape the phone itself turns sideways, using the wide
-              // screen area instead of shrinking into a tiny portrait handset.
-              if (!window.__algorithomusResponsiveLayoutInstalled) {
-                window.__algorithomusResponsiveLayoutInstalled = true;
-                var layoutStyleId = 'algorithomus-native-responsive-device-layout';
-                if (!document.getElementById(layoutStyleId)) {
-                  var layoutStyle = document.createElement('style');
-                  layoutStyle.id = layoutStyleId;
-                  layoutStyle.textContent = [
-                    'html,body { width:100% !important; height:100% !important; min-height:100% !important; overflow:hidden !important; }',
-                    '.stage { position:fixed !important; inset:0 !important; width:100vw !important; height:100dvh !important; min-height:100dvh !important; margin:0 !important; padding:10px !important; display:flex !important; align-items:center !important; justify-content:center !important; overflow:hidden !important; box-sizing:border-box !important; }',
-                    '.device { transform-origin:center center !important; rotate:0deg !important; flex:none !important; }',
-                    '@media (orientation:landscape) { .device { rotate:var(--device-landscape-rotation,-90deg) !important; } }',
-                    '@media (orientation:portrait) { .device { rotate:0deg !important; } }'
-                  ].join(' ');
-                  (document.head || document.documentElement).appendChild(layoutStyle);
-                }
+              // Keep the virtual phone centered and correctly scaled in portrait mode.
+              // The Android activity is locked to portrait, so no CSS rotation is applied.
+              if (!window.__algorithomusPortraitLayoutInstalled) {
+                window.__algorithomusPortraitLayoutInstalled = true;
+                var layoutStyleId = 'algorithomus-native-portrait-device-layout';
+                var oldLayoutStyle = document.getElementById(layoutStyleId);
+                if (oldLayoutStyle) oldLayoutStyle.remove();
+                var layoutStyle = document.createElement('style');
+                layoutStyle.id = layoutStyleId;
+                layoutStyle.textContent = [
+                  'html,body { width:100% !important; height:100% !important; min-height:100% !important; overflow:hidden !important; }',
+                  '.stage { position:fixed !important; inset:0 !important; width:100vw !important; height:100dvh !important; min-height:100dvh !important; margin:0 !important; padding:10px !important; display:flex !important; align-items:center !important; justify-content:center !important; overflow:hidden !important; box-sizing:border-box !important; }',
+                  '.device { transform-origin:center center !important; rotate:0deg !important; flex:none !important; }'
+                ].join(' ');
+                (document.head || document.documentElement).appendChild(layoutStyle);
 
                 var updateDeviceScale = function() {
                   var device = document.getElementById('device');
                   if (!device) return;
-                  var landscape = window.matchMedia && window.matchMedia('(orientation: landscape)').matches;
-                  // screen.orientation.angle tells which way the handset was turned.
-                  // Apply the inverse quarter-turn so the simulated phone remains upright
-                  // in both landscape directions instead of appearing upside down.
-                  var screenAngle = NaN;
-                  try {
-                    if (window.screen && window.screen.orientation) screenAngle = Number(window.screen.orientation.angle);
-                    if (!Number.isFinite(screenAngle) && typeof window.orientation === 'number') screenAngle = Number(window.orientation);
-                  } catch (_) {}
-                  screenAngle = Number.isFinite(screenAngle) ? ((screenAngle % 360) + 360) % 360 : 90;
-                  var landscapeRotation = screenAngle === 270 ? '90deg' : '-90deg';
-                  document.documentElement.style.setProperty('--device-landscape-rotation', landscapeRotation);
                   var naturalWidth = device.offsetWidth || 336;
                   var naturalHeight = device.offsetHeight || 656;
-                  var rotatedWidth = landscape ? naturalHeight : naturalWidth;
-                  var rotatedHeight = landscape ? naturalWidth : naturalHeight;
                   var viewport = window.visualViewport;
                   var availableWidth = Math.max(1, (viewport ? viewport.width : document.documentElement.clientWidth) - 20);
                   var availableHeight = Math.max(1, (viewport ? viewport.height : document.documentElement.clientHeight) - 20);
-                  var scale = Math.min(1.12, availableWidth / rotatedWidth, availableHeight / rotatedHeight);
+                  var scale = Math.min(1.12, availableWidth / naturalWidth, availableHeight / naturalHeight);
                   if (!Number.isFinite(scale) || scale <= 0) scale = 1;
                   document.documentElement.style.setProperty('--device-scale', String(scale));
                 };
                 var scheduleDeviceScale = function() { window.requestAnimationFrame(updateDeviceScale); };
                 window.addEventListener('resize', scheduleDeviceScale, {passive:true});
-                window.addEventListener('orientationchange', scheduleDeviceScale, {passive:true});
-                if (window.screen && window.screen.orientation && window.screen.orientation.addEventListener) {
-                  window.screen.orientation.addEventListener('change', scheduleDeviceScale);
-                }
                 if (window.visualViewport) {
                   window.visualViewport.addEventListener('resize', scheduleDeviceScale, {passive:true});
                 }
@@ -739,16 +717,6 @@ class MainActivity : android.app.Activity() {
         }
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        enterImmersiveMode()
-        if (::webView.isInitialized) {
-            webView.post {
-                applyViewportFix()
-                webView.requestFocus()
-            }
-        }
-    }
     override fun onSaveInstanceState(outState: Bundle) { webView.saveState(outState); super.onSaveInstanceState(outState) }
 
     @Deprecated("Deprecated in Android, kept for WebView navigation compatibility")
