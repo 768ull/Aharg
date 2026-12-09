@@ -6,6 +6,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -43,6 +44,31 @@ namespace Algorithomus.Windows
         private bool _isClosing;
         private bool _allowClose;
         private bool _closeInProgress;
+        private readonly List<TaskbarWindowState> _taskbarWindows = new List<TaskbarWindowState>();
+        private bool _taskbarStateCaptured;
+
+        private const int SwHide = 0;
+        private const int SwShow = 5;
+
+        private sealed class TaskbarWindowState
+        {
+            public IntPtr Handle;
+            public bool WasVisible;
+        }
+
+        private delegate bool EnumWindowsCallback(IntPtr windowHandle, IntPtr lParam);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr windowHandle, StringBuilder className, int maxCount);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr windowHandle);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr windowHandle, int command);
 
         private string LocalIndexUrl
         {
@@ -65,10 +91,52 @@ namespace Algorithomus.Windows
             WindowState = WindowState.Normal;
             ShowInTaskbar = false;
             Topmost = true;
-            Left = 0;
-            Top = 0;
+            Left = SystemParameters.VirtualScreenLeft;
+            Top = SystemParameters.VirtualScreenTop;
             Width = SystemParameters.PrimaryScreenWidth;
             Height = SystemParameters.PrimaryScreenHeight;
+            HideWindowsTaskbar();
+        }
+
+        private void HideWindowsTaskbar()
+        {
+            if (!_taskbarStateCaptured)
+            {
+                _taskbarWindows.Clear();
+                EnumWindows(delegate(IntPtr handle, IntPtr lParam)
+                {
+                    StringBuilder className = new StringBuilder(128);
+                    GetClassName(handle, className, className.Capacity);
+                    string name = className.ToString();
+                    if (name == "Shell_TrayWnd" || name == "Shell_SecondaryTrayWnd")
+                    {
+                        _taskbarWindows.Add(new TaskbarWindowState
+                        {
+                            Handle = handle,
+                            WasVisible = IsWindowVisible(handle)
+                        });
+                    }
+                    return true;
+                }, IntPtr.Zero);
+                _taskbarStateCaptured = true;
+            }
+
+            foreach (TaskbarWindowState taskbar in _taskbarWindows)
+            {
+                if (taskbar.WasVisible)
+                    ShowWindow(taskbar.Handle, SwHide);
+            }
+        }
+
+        private void RestoreWindowsTaskbar()
+        {
+            foreach (TaskbarWindowState taskbar in _taskbarWindows)
+            {
+                if (taskbar.WasVisible)
+                    ShowWindow(taskbar.Handle, SwShow);
+            }
+            _taskbarWindows.Clear();
+            _taskbarStateCaptured = false;
         }
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -295,10 +363,12 @@ namespace Algorithomus.Windows
         private void SaveStorageSnapshot(string message, string sourceOrigin)
         {
             if (String.IsNullOrWhiteSpace(message) || message.Length > 12000000 ||
-                !message.TrimStart().StartsWith("{") || String.IsNullOrEmpty(_activeOrigin))
+                String.IsNullOrEmpty(sourceOrigin))
                 return;
 
-            if (!String.Equals(sourceOrigin, _activeOrigin, StringComparison.OrdinalIgnoreCase))
+            Uri sourceUri;
+            if (!Uri.TryCreate(sourceOrigin, UriKind.Absolute, out sourceUri) ||
+                (sourceUri.Scheme != Uri.UriSchemeHttp && sourceUri.Scheme != Uri.UriSchemeHttps))
                 return;
 
             try
@@ -308,17 +378,60 @@ namespace Algorithomus.Windows
                 if (payload == null || !payload.ContainsKey("type") ||
                     !String.Equals(Convert.ToString(payload["type"]), "algorithomus-storage", StringComparison.Ordinal) ||
                     !payload.ContainsKey("origin") || !payload.ContainsKey("values") ||
-                    !String.Equals(Convert.ToString(payload["origin"]), _activeOrigin, StringComparison.OrdinalIgnoreCase))
+                    !String.Equals(Convert.ToString(payload["origin"]), sourceOrigin, StringComparison.OrdinalIgnoreCase))
                     return;
 
-                // Both the online and offline website use this one snapshot.
-                // This prevents progress from splitting into two separate saves.
-                if (!(payload["values"] is Dictionary<string, object>))
+                Dictionary<string, object> values = payload["values"] as Dictionary<string, object>;
+                if (values == null)
                     return;
 
                 string destination = GetStorageSnapshotPath();
+                Dictionary<string, object> snapshot = new Dictionary<string, object>();
+                if (File.Exists(destination))
+                {
+                    try
+                    {
+                        Dictionary<string, object> existing =
+                            _json.Deserialize<Dictionary<string, object>>(File.ReadAllText(destination, Encoding.UTF8));
+                        if (existing != null)
+                            snapshot = existing;
+                    }
+                    catch
+                    {
+                        // Start a clean versioned snapshot if the previous file is damaged.
+                    }
+                }
+
+                Dictionary<string, object> origins;
+                if (snapshot.ContainsKey("origins") &&
+                    snapshot["origins"] is Dictionary<string, object>)
+                {
+                    origins = (Dictionary<string, object>)snapshot["origins"];
+                }
+                else
+                {
+                    // Migrate the previous flat localStorage snapshot without discarding it.
+                    origins = new Dictionary<string, object>();
+                    if (snapshot.Count > 0 && !snapshot.ContainsKey("version"))
+                    {
+                        origins[sourceOrigin] = new Dictionary<string, object>
+                        {
+                            { "localStorage", snapshot },
+                            { "sessionStorage", new Dictionary<string, object>() }
+                        };
+                    }
+                }
+
+                origins[sourceOrigin] = values;
+                snapshot = new Dictionary<string, object>
+                {
+                    { "version", 2 },
+                    { "origins", origins },
+                    { "updatedUtc", DateTime.UtcNow.ToString("o") }
+                };
+
                 string temporary = destination + ".tmp";
-                File.WriteAllText(temporary, _json.Serialize(payload["values"]), Encoding.UTF8);
+                File.WriteAllText(temporary, _json.Serialize(snapshot), new UTF8Encoding(false));
 
                 if (File.Exists(destination))
                 {
@@ -328,9 +441,21 @@ namespace Algorithomus.Windows
                     }
                     catch
                     {
-                        if (File.Exists(destination))
-                            File.Delete(destination);
-                        File.Move(temporary, destination);
+                        // Keep the old file until the new snapshot is safely written.
+                        string backup = destination + ".bak";
+                        if (File.Exists(backup)) File.Delete(backup);
+                        File.Move(destination, backup);
+                        try
+                        {
+                            File.Move(temporary, destination);
+                            File.Delete(backup);
+                        }
+                        catch
+                        {
+                            if (!File.Exists(destination) && File.Exists(backup))
+                                File.Move(backup, destination);
+                            throw;
+                        }
                     }
                 }
                 else
@@ -338,12 +463,18 @@ namespace Algorithomus.Windows
                     File.Move(temporary, destination);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Keep the WebView2 persistent profile as a second save layer.
+                try
+                {
+                    string logPath = Path.Combine(_storageDirectory, "autosave-errors.log");
+                    File.AppendAllText(logPath,
+                        DateTime.UtcNow.ToString("o") + " " + ex + Environment.NewLine,
+                        Encoding.UTF8);
+                }
+                catch { }
             }
         }
-
         private void Core_WebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
             if (_isClosing)
@@ -378,7 +509,7 @@ namespace Algorithomus.Windows
                 {
                     await Browser.CoreWebView2.ExecuteScriptAsync(
                         "try { if (window.__algorithomusPersistNow) window.__algorithomusPersistNow(); } catch (e) {}");
-                    await Task.Delay(450);
+                    await Task.Delay(750);
                 }
             }
             catch { }
@@ -560,6 +691,15 @@ namespace Algorithomus.Windows
                 return;
             }
 
+            if (e.Key == Key.S &&
+                (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) ==
+                (ModifierKeys.Control | ModifierKeys.Shift))
+            {
+                e.Handled = true;
+                ConfigureServer_Click(this, new RoutedEventArgs());
+                return;
+            }
+
             if (e.Key == Key.F5)
             {
                 e.Handled = true;
@@ -586,6 +726,7 @@ namespace Algorithomus.Windows
             }
 
             _isClosing = true;
+            RestoreWindowsTaskbar();
             _networkTimer.Stop();
             NetworkChange.NetworkAvailabilityChanged -= NetworkAvailabilityChanged;
             _httpClient.Dispose();
