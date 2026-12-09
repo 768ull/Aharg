@@ -14,7 +14,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, Table, TableStyle, Image as PdfImage
 
-IMG={".png",".jpg",".jpeg",".gif",".webp",".bmp",".tif",".tiff",".ico",".icns",".svg",".svgz",".avif",".heic",".heif",".jxl",".apng",".jfif",".wbmp"}
+IMG={".png",".jpg",".jpeg",".gif",".webp",".bmp",".tif",".tiff",".ico",".icns",".svg",".svgz",".avif",".heic",".heif",".jxl",".apng",".jfif",".wbmp",".xml"}
 AUD={".mp3",".wav",".wave",".m4a",".aac",".ogg",".oga",".opus",".flac",".mid",".midi",".amr",".3ga",".aiff",".aif",".wma"}
 VID={".mp4",".m4v",".mov",".webm",".mkv",".avi",".mpeg",".mpg",".3gp",".3g2",".wmv",".flv",".ts",".mts",".m2ts",".ogv"}
 
