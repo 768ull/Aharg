@@ -112,6 +112,26 @@ def main() -> None:
     if len(app_indexes) < 6:
         raise SystemExit(f"Poucos aplicativos offline completos: {len(app_indexes)} index.html encontrados.")
 
+    # The launcher opens apps dynamically in iframe URLs such as apps/messages/.
+    # Static HTML/CSS auditing alone does not validate these route strings.
+    app_config = WWW / "js" / "config.js"
+    if not app_config.is_file():
+        raise SystemExit("O arquivo js/config.js que registra os aplicativos não foi encontrado.")
+    app_config_text = app_config.read_text(encoding="utf-8", errors="replace")
+    app_routes = re.findall(r"""\burl\s*:\s*['"]((?:apps/)[^'"]+)['"]""", app_config_text)
+    if len(app_routes) < 6:
+        raise SystemExit(f"Poucas rotas dinâmicas de aplicativos encontradas em js/config.js: {len(app_routes)}.")
+    missing_app_routes: list[str] = []
+    for route in app_routes:
+        route_path = unquote(urlsplit(route).path).lstrip("/")
+        target = WWW / route_path
+        if route_path.endswith("/") or not target.suffix:
+            target = target / "index.html"
+        if not target.is_file():
+            missing_app_routes.append(route)
+    if missing_app_routes:
+        raise SystemExit("Rotas de aplicativos sem index.html: " + ", ".join(missing_app_routes))
+
     missing: list[tuple[str, str]] = []
     checked = 0
 
