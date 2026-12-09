@@ -104,10 +104,13 @@ jobs:
               if not path.is_file():
                   raise SystemExit(f"Script Googlebook ausente: {path}")
           gradle = Path("android-native/app/build.gradle.kts").read_text(encoding="utf-8")
-          for item in ('create("android")', 'create("googlebook")', 'applicationIdSuffix = ".googlebook"', 'GOOGLEBOOK_EDITION'):
+          for item in ('create("android")', 'create("googlebook")', 'applicationIdSuffix = ".googlebook"', 'GOOGLEBOOK_EDITION',
+                       'create("capture")', 'SCREENSHOT_CAPTURE_MODE", "false"', 'SCREENSHOT_CAPTURE_MODE", "true"'):
               if item not in gradle:
-                  raise SystemExit(f"Flavor Gradle ausente: {item}")
-          print("Políticas validadas: APK Android permanece touch-only/retrato; Googlebook é redimensionável e aceita periféricos.")
+                  raise SystemExit(f"Flavor/build type Gradle ausente: {item}")
+          if "BuildConfig.SCREENSHOT_CAPTURE_MODE" not in source:
+              raise SystemExit("MainActivity não limita DevTools ao build temporário de captura.")
+          print("Políticas validadas: APK Android permanece touch-only/retrato; Googlebook aceita periféricos; DevTools só existe no build temporário de captura.")
           PY
           node --check android-native/app/src/googlebook/assets/googlebook-desktop.js
           node --check android-native/app/src/googlebook/assets/googlebook-gamepad.js
