@@ -1,27 +1,29 @@
 (function () {
   "use strict";
-  var expectedOrigin = __ALG_ORIGIN_LITERAL__;
-  if (location.origin !== expectedOrigin) return;
+  var initialStorage = __ALG_STORAGE_LITERAL__;
 
-  var initialStorage = {};
-  try {
-    initialStorage = JSON.parse(__ALG_STORAGE_LITERAL__) || {};
-  } catch (_) {
-    initialStorage = {};
-  }
-
-  // Restore the saved phone/game data before the original scripts initialize.
-  if (window === window.top) {
+  function restoreStorage() {
+    if (window !== window.top || !initialStorage || typeof initialStorage !== "object") return;
     try {
       Object.keys(initialStorage).forEach(function (key) {
-        if (typeof initialStorage[key] === "string") {
-          localStorage.setItem(key, initialStorage[key]);
+        var value = initialStorage[key];
+        // Accept an older per-origin backup as well as the new shared snapshot.
+        if (typeof value === "string") {
+          localStorage.setItem(key, value);
+        } else if (value && typeof value === "object") {
+          Object.keys(value).forEach(function (nestedKey) {
+            if (typeof value[nestedKey] === "string") {
+              localStorage.setItem(nestedKey, value[nestedKey]);
+            }
+          });
         }
       });
     } catch (_) {}
   }
 
-  var prototype = window.Storage && window.Storage.prototype;
+  restoreStorage();
+
+  var StoragePrototype = window.Storage && window.Storage.prototype;
   var saveTimer = 0;
   var dirty = false;
 
@@ -40,37 +42,44 @@
     if (!force && !dirty) return;
     dirty = false;
     try {
-      if (window !== window.top || !window.chrome || !window.chrome.webview) return;
-      window.chrome.webview.postMessage(
-        "algorithomus:storage:" + JSON.stringify(collectStorage())
-      );
+      if (!window.chrome || !window.chrome.webview) return;
+      window.chrome.webview.postMessage(JSON.stringify({
+        type: "algorithomus-storage",
+        origin: location.origin,
+        values: collectStorage()
+      }));
     } catch (_) {}
   }
 
   function scheduleSave() {
     dirty = true;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () { persistNow(false); }, 250);
+    saveTimer = setTimeout(function () { persistNow(false); }, 200);
   }
 
-  if (prototype && !prototype.__algorithomusPersistent) {
+  // Save localStorage changes from the phone and its embedded same-origin apps.
+  if (StoragePrototype && !StoragePrototype.__algorithomusPersistent) {
     try {
-      var originalSetItem = prototype.setItem;
-      var originalRemoveItem = prototype.removeItem;
-      var originalClear = prototype.clear;
-      prototype.setItem = function (key, value) {
+      var originalSetItem = StoragePrototype.setItem;
+      var originalRemoveItem = StoragePrototype.removeItem;
+      var originalClear = StoragePrototype.clear;
+
+      StoragePrototype.setItem = function (key, value) {
         originalSetItem.call(this, key, value);
         if (this === window.localStorage) scheduleSave();
       };
-      prototype.removeItem = function (key) {
+      StoragePrototype.removeItem = function (key) {
         originalRemoveItem.call(this, key);
         if (this === window.localStorage) scheduleSave();
       };
-      prototype.clear = function () {
+      StoragePrototype.clear = function () {
         originalClear.call(this);
         if (this === window.localStorage) scheduleSave();
       };
-      Object.defineProperty(prototype, "__algorithomusPersistent", { value: true });
+      Object.defineProperty(StoragePrototype, "__algorithomusPersistent", {
+        value: true,
+        configurable: false
+      });
     } catch (_) {}
   }
 
@@ -83,7 +92,7 @@
 
   if (window === window.top) {
     window.__algorithomusPersistNow = function () { persistNow(true); };
-    window.setInterval(function () { persistNow(false); }, 2000);
-    window.setTimeout(function () { persistNow(true); }, 500);
+    window.setInterval(function () { persistNow(false); }, 2500);
+    window.setTimeout(function () { persistNow(true); }, 700);
   }
 })();
