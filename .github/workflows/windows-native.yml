@@ -24,7 +24,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 150
     env:
-      APP_VERSION: "1.0.7"
+      APP_VERSION: "1.0.8"
 
     steps:
       - name: Checkout repository
@@ -107,8 +107,14 @@ jobs:
           }
 
           $windowMarkup = Get-Content "windows-native/app/MainWindow.xaml" -Raw
-          foreach ($required in @('WindowStyle="None"', 'ShowInTaskbar="False"', 'Topmost="True"', 'Activated="Window_Activated"', 'Content="×"')) {
-            if (-not $windowMarkup.Contains($required)) { throw "Configuração de tela cheia/saída ausente: $required" }
+          foreach ($required in @('WindowStyle="None"', 'ShowInTaskbar="False"', 'Topmost="True"', 'Activated="Window_Activated"', 'Deactivated="Window_Deactivated"', 'Content="×"')) {
+            if (-not $windowMarkup.Contains($required)) { throw "Configuração de tela cheia/integração com o Windows/saída ausente: $required" }
+          }
+          if (-not $appSource.Contains("private void Window_Deactivated(") -or -not $appSource.Contains("Topmost = false;")) {
+            throw "O aplicativo não está cedendo a prioridade para o menu Iniciar e a barra de tarefas quando perde o foco."
+          }
+          if (-not $appSource.Contains("private void Window_Activated(") -or -not $appSource.Contains("ApplyFullscreenBounds();")) {
+            throw "A restauração da tela cheia ao retornar ao jogo não foi configurada."
           }
 
           node --check windows-native/app/Assets/windows-desktop.js
@@ -197,7 +203,7 @@ jobs:
       - name: Compile compact and full offline Windows installers
         shell: pwsh
         run: |
-          $env:APP_VERSION = "1.0.7"
+          $env:APP_VERSION = "1.0.8"
           $compiler = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $compiler)) {
             $found = Get-ChildItem "C:\Program Files (x86)" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -211,8 +217,8 @@ jobs:
           & $compiler "/DOfflineBuild=1" "windows-native/installer/Algorithomus.iss"
           if ($LASTEXITCODE -ne 0) { throw "A compilação do instalador offline completo falhou." }
 
-          $compact = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Setup-1.0.7.exe"
-          $offline = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Offline-Setup-1.0.7.exe"
+          $compact = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Setup-1.0.8.exe"
+          $offline = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Offline-Setup-1.0.8.exe"
           if (-not (Test-Path $compact)) { throw "O instalador compacto não foi criado." }
           if (-not (Test-Path $offline)) { throw "O instalador offline completo não foi criado." }
 
@@ -235,32 +241,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $compact = "dist/Algorithomus-Windows-Setup-1.0.7.exe"
-          $compactChecksum = "dist/Algorithomus-Windows-Setup-1.0.7.sha256.txt"
-          $offline = "dist/Algorithomus-Windows-Offline-Setup-1.0.7.exe"
-          $offlineChecksum = "dist/Algorithomus-Windows-Offline-Setup-1.0.7.sha256.txt"
+          $compact = "dist/Algorithomus-Windows-Setup-1.0.8.exe"
+          $compactChecksum = "dist/Algorithomus-Windows-Setup-1.0.8.sha256.txt"
+          $offline = "dist/Algorithomus-Windows-Offline-Setup-1.0.8.exe"
+          $offlineChecksum = "dist/Algorithomus-Windows-Offline-Setup-1.0.8.sha256.txt"
 
           $compactHash = (Get-FileHash $compact -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$compactHash  Algorithomus-Windows-Setup-1.0.7.exe" | Set-Content -Path $compactChecksum -Encoding ascii
+          "$compactHash  Algorithomus-Windows-Setup-1.0.8.exe" | Set-Content -Path $compactChecksum -Encoding ascii
           $offlineHash = (Get-FileHash $offline -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$offlineHash  Algorithomus-Windows-Offline-Setup-1.0.7.exe" | Set-Content -Path $offlineChecksum -Encoding ascii
+          "$offlineHash  Algorithomus-Windows-Offline-Setup-1.0.8.exe" | Set-Content -Path $offlineChecksum -Encoding ascii
 
-          $tag = "Windows-Setup-1.0.7"
-          $notes = "Algorithomus para Windows 1.0.7. Esta versão adiciona tela cheia imersiva sem moldura/botão Iniciar visível durante o jogo, botão X integrado ao cabeçalho do aplicativo, saída por Esc e Alt+F4, setas esquerda/direita para trocar a página inicial do telefone e seta para baixo para abrir a central de notificações/controles rápidos. As setas não são interceptadas quando um aplicativo/jogo está aberto. A seta para baixo alterna a central de notificações: abre e fecha com a mesma tecla. Os dados localStorage do telefone são salvos automaticamente em arquivo local e restaurados na próxima abertura, compartilhados entre os modos online e offline. O download principal, Algorithomus-Windows-Setup-1.0.7.exe, é o instalador compacto: inclui o aplicativo e todos os arquivos offline do jogo, mas usa pequenos instaladores web para obter .NET Framework 4.8 e WebView2 somente se estiverem ausentes. Nesse caso, a instalação das dependências precisa de internet. A alternativa Algorithomus-Windows-Offline-Setup-1.0.7.exe inclui também os pacotes Microsoft completos e instala sem internet. Suporta Windows 10 x64 (versão 1809 ou posterior) e Windows 11 x64."
+          $tag = "Windows-Setup-1.0.8"
+          $notes = "Algorithomus para Windows 1.0.8. Esta versão mantém a tela cheia imersiva enquanto o jogo está ativo e libera a prioridade da janela quando perde o foco, permitindo que o menu Iniciar, o ícone do Windows, a barra de tarefas e os aplicativos fixados apareçam por cima do jogo. Ao retornar ao Algorithomus, a tela cheia é restaurada. Também inclui botão X integrado ao cabeçalho do aplicativo e saída por Esc e Alt+F4, setas esquerda/direita para trocar a página inicial do telefone e seta para baixo para abrir a central de notificações/controles rápidos. As setas não são interceptadas quando um aplicativo/jogo está aberto. A seta para baixo alterna a central de notificações: abre e fecha com a mesma tecla. Os dados localStorage do telefone são salvos automaticamente em arquivo local e restaurados na próxima abertura, compartilhados entre os modos online e offline. O download principal, Algorithomus-Windows-Setup-1.0.8.exe, é o instalador compacto: inclui o aplicativo e todos os arquivos offline do jogo, mas usa pequenos instaladores web para obter .NET Framework 4.8 e WebView2 somente se estiverem ausentes. Nesse caso, a instalação das dependências precisa de internet. A alternativa Algorithomus-Windows-Offline-Setup-1.0.8.exe inclui também os pacotes Microsoft completos e instala sem internet. Suporta Windows 10 x64 (versão 1809 ou posterior) e Windows 11 x64."
 
-          gh release create $tag $compact $compactChecksum $offline $offlineChecksum --repo "$env:GITHUB_REPOSITORY" --title "Algorithomus para Windows 1.0.7" --notes $notes --prerelease --target ${{ github.sha }}
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao criar a Release Windows 1.0.7." }
+          gh release create $tag $compact $compactChecksum $offline $offlineChecksum --repo "$env:GITHUB_REPOSITORY" --title "Algorithomus para Windows 1.0.8" --notes $notes --prerelease --target ${{ github.sha }}
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao criar a Release Windows 1.0.8." }
 
           gh release view $tag --repo "$env:GITHUB_REPOSITORY" --json url,assets --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
 
       - name: Save both installers as workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Algorithomus-Windows-Installers-1.0.7
+          name: Algorithomus-Windows-Installers-1.0.8
           path: |
-            dist/Algorithomus-Windows-Setup-1.0.7.exe
-            dist/Algorithomus-Windows-Setup-1.0.7.sha256.txt
-            dist/Algorithomus-Windows-Offline-Setup-1.0.7.exe
-            dist/Algorithomus-Windows-Offline-Setup-1.0.7.sha256.txt
+            dist/Algorithomus-Windows-Setup-1.0.8.exe
+            dist/Algorithomus-Windows-Setup-1.0.8.sha256.txt
+            dist/Algorithomus-Windows-Offline-Setup-1.0.8.exe
+            dist/Algorithomus-Windows-Offline-Setup-1.0.8.sha256.txt
           if-no-files-found: error
           retention-days: 30
