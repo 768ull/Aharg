@@ -13,7 +13,6 @@
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
-            android:configChanges="keyboardHidden|keyboard"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
