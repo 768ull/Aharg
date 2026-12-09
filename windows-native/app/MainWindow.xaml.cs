@@ -392,6 +392,9 @@ namespace Algorithomus.Windows
                 if (values == null)
                     return;
 
+                bool isTopLevel = payload.ContainsKey("topLevel") &&
+                    String.Equals(Convert.ToString(payload["topLevel"]), "true", StringComparison.OrdinalIgnoreCase);
+
                 string destination = GetStorageSnapshotPath();
                 Dictionary<string, object> snapshot = new Dictionary<string, object>();
                 if (File.Exists(destination))
@@ -409,31 +412,49 @@ namespace Algorithomus.Windows
                     }
                 }
 
-                Dictionary<string, object> origins;
-                if (snapshot.ContainsKey("origins") &&
-                    snapshot["origins"] is Dictionary<string, object>)
+                Dictionary<string, object> origins =
+                    snapshot.ContainsKey("origins") && snapshot["origins"] is Dictionary<string, object>
+                        ? (Dictionary<string, object>)snapshot["origins"]
+                        : new Dictionary<string, object>();
+
+                Dictionary<string, object> shared =
+                    snapshot.ContainsKey("shared") && snapshot["shared"] is Dictionary<string, object>
+                        ? (Dictionary<string, object>)snapshot["shared"]
+                        : null;
+
+                // Migrate the previous flat localStorage snapshot into the shared phone bucket.
+                if (shared == null && snapshot.Count > 0 && !snapshot.ContainsKey("version") &&
+                    !snapshot.ContainsKey("origins"))
                 {
-                    origins = (Dictionary<string, object>)snapshot["origins"];
+                    shared = new Dictionary<string, object>
+                    {
+                        { "localStorage", snapshot },
+                        { "sessionStorage", new Dictionary<string, object>() }
+                    };
+                }
+
+                if (isTopLevel)
+                {
+                    shared = values;
                 }
                 else
                 {
-                    // Migrate the previous flat localStorage snapshot without discarding it.
-                    origins = new Dictionary<string, object>();
-                    if (snapshot.Count > 0 && !snapshot.ContainsKey("version"))
-                    {
-                        origins[String.IsNullOrEmpty(_activeOrigin) ? sourceOrigin : _activeOrigin] =
-                            new Dictionary<string, object>
-                            {
-                                { "localStorage", snapshot },
-                                { "sessionStorage", new Dictionary<string, object>() }
-                            };
-                    }
+                    origins[sourceOrigin] = values;
                 }
 
-                origins[sourceOrigin] = values;
+                if (shared == null)
+                {
+                    shared = new Dictionary<string, object>
+                    {
+                        { "localStorage", new Dictionary<string, object>() },
+                        { "sessionStorage", new Dictionary<string, object>() }
+                    };
+                }
+
                 snapshot = new Dictionary<string, object>
                 {
-                    { "version", 2 },
+                    { "version", 3 },
+                    { "shared", shared },
                     { "origins", origins },
                     { "updatedUtc", DateTime.UtcNow.ToString("o") }
                 };
