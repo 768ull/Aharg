@@ -16,7 +16,6 @@ WINDOWS_WWW = WINDOWS_ASSETS / "www"
 def main() -> None:
     required = (
         ANDROID_WWW / "index.html",
-        ANDROID_WWW / "offline.html",
         ANDROID_WWW / "js" / "main.js",
         ANDROID_WWW / "js" / "engine.js",
         ANDROID_WWW / "css" / "tokens.css",
@@ -48,7 +47,7 @@ def main() -> None:
 
     print(f"[Windows] cópia offline: {len(files)} arquivos, {total_bytes} bytes.")
     print(f"[Windows] ícone oficial gerado: {icon_path}")
-    print("[Windows] pacote de HTML, JavaScript, CSS e mídia espelhado do payload Android mais recente.")
+    print("[Windows] pacote HTML, JavaScript, CSS e mídia espelhado do payload Android mais recente.")
 
 
 if __name__ == "__main__":

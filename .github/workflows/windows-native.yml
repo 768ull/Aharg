@@ -1,0 +1,156 @@
+name: Build Algorithomus Windows Native EXE
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/windows-native.yml"
+      - "windows-native/**"
+      - "android-native/tools/prepare_release_assets.py"
+      - "android-native/tools/make_icons.py"
+      - "android-native/tools/icon_master_com_titulo.b64"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: algorithomus-windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Audit assets, build native desktop app and installer
+    runs-on: windows-latest
+    timeout-minutes: 150
+    env:
+      APP_VERSION: "1.0.0"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download the exact source packages used by Android
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $sourceDirectory = Join-Path $env:RUNNER_TEMP "algorithomus-source"
+          New-Item -ItemType Directory -Force -Path $sourceDirectory | Out-Null
+          gh release download Android --repo "$env:GITHUB_REPOSITORY" --pattern "Algorithomus.Copy.Copy.html" --pattern "New.Folder.zip" --pattern "New.Folder.1.1.zip" --dir "$sourceDirectory"
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao baixar os pacotes originais da Release Android." }
+          Get-ChildItem $sourceDirectory | Select-Object Name, Length
+          if (-not (Test-Path (Join-Path $sourceDirectory "New.Folder.zip"))) { throw "New.Folder.zip ausente." }
+          if (-not (Test-Path (Join-Path $sourceDirectory "New.Folder.1.1.zip"))) { throw "New.Folder.1.1.zip ausente." }
+          if (-not (Test-Path (Join-Path $sourceDirectory "Algorithomus.Copy.Copy.html"))) { throw "Captura HTML/MHTML ausente." }
+          "ALG_RELEASE_INPUT=$sourceDirectory" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install the asset preparation dependency
+        run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Extract, merge, deduplicate and verify the full offline website
+        shell: pwsh
+        run: |
+          python android-native/tools/prepare_release_assets.py
+          if ($LASTEXITCODE -ne 0) { throw "A preparação e auditoria do payload offline falhou." }
+          python windows-native/tools/prepare_windows_assets.py
+          if ($LASTEXITCODE -ne 0) { throw "A preparação dos assets Windows falhou." }
+
+      - name: Restore, build and publish the native WPF application
+        shell: pwsh
+        run: |
+          dotnet restore windows-native/app/Algorithomus.Windows.csproj
+          if ($LASTEXITCODE -ne 0) { throw "O restore do projeto Windows falhou." }
+          dotnet build windows-native/app/Algorithomus.Windows.csproj --configuration Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw "A compilação WPF falhou." }
+          $publishDirectory = Join-Path $env:GITHUB_WORKSPACE "windows-native/publish"
+          if (Test-Path $publishDirectory) { Remove-Item -Recurse -Force $publishDirectory }
+          dotnet publish windows-native/app/Algorithomus.Windows.csproj --configuration Release --no-restore --output $publishDirectory
+          if ($LASTEXITCODE -ne 0) { throw "A publicação do executável Windows falhou." }
+          if (-not (Test-Path (Join-Path $publishDirectory "Algorithomus.exe"))) { throw "Algorithomus.exe não foi produzido." }
+          if (-not (Test-Path (Join-Path $publishDirectory "Assets/www/index.html"))) { throw "Payload offline não foi incluído no aplicativo." }
+          if (-not (Test-Path (Join-Path $publishDirectory "Assets/www/js/main.js"))) { throw "O módulo JavaScript principal não foi incluído." }
+
+      - name: Download and verify offline Microsoft prerequisites
+        shell: pwsh
+        run: |
+          $payload = Join-Path $env:GITHUB_WORKSPACE "windows-native/installer/payload"
+          New-Item -ItemType Directory -Force -Path $payload | Out-Null
+
+          $webView = Join-Path $payload "MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/?linkid=2124701" -OutFile $webView
+          if ((Get-Item $webView).Length -lt 50000000) { throw "O instalador autônomo WebView2 x64 parece incompleto." }
+          $webViewSignature = Get-AuthenticodeSignature $webView
+          if ($webViewSignature.Status -ne "Valid" -or $webViewSignature.SignerCertificate.Subject -notmatch "Microsoft") {
+            throw "A assinatura do instalador WebView2 não foi validada como Microsoft."
+          }
+
+          $dotnet = Join-Path $payload "NDP48-x86-x64-AllOS-ENU.exe"
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/?linkid=2088631" -OutFile $dotnet
+          if ((Get-Item $dotnet).Length -lt 40000000) { throw "O instalador offline .NET Framework 4.8 parece incompleto." }
+          $dotnetSignature = Get-AuthenticodeSignature $dotnet
+          if ($dotnetSignature.Status -ne "Valid" -or $dotnetSignature.SignerCertificate.Subject -notmatch "Microsoft") {
+            throw "A assinatura do instalador .NET Framework 4.8 não foi validada como Microsoft."
+          }
+          Get-ChildItem $payload | Select-Object Name, Length
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress --yes
+          if ($LASTEXITCODE -ne 0) { throw "Não foi possível instalar o Inno Setup." }
+
+      - name: Compile the Windows Setup EXE
+        shell: pwsh
+        run: |
+          $env:APP_VERSION = "1.0.0"
+          $compiler = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $compiler)) {
+            $found = Get-ChildItem "C:\Program Files (x86)" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) { $compiler = $found.FullName }
+          }
+          if (-not (Test-Path $compiler)) { throw "ISCC.exe não foi encontrado." }
+          & $compiler "windows-native/installer/Algorithomus.iss"
+          if ($LASTEXITCODE -ne 0) { throw "O Inno Setup não conseguiu criar o instalador." }
+          $setup = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Setup-1.0.0.exe"
+          if (-not (Test-Path $setup)) { throw "O instalador EXE não foi criado." }
+          if ((Get-Item $setup).Length -lt 50000000) { throw "O EXE ficou menor do que o esperado para um instalador offline completo." }
+          Get-FileHash $setup -Algorithm SHA256 | Format-List
+
+      - name: Publish the Windows installer in its own release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $setup = "dist/Algorithomus-Windows-Setup-1.0.0.exe"
+          $checksum = "dist/Algorithomus-Windows-Setup-1.0.0.sha256.txt"
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Algorithomus-Windows-Setup-1.0.0.exe" | Set-Content -Path $checksum -Encoding ascii
+
+          $tag = "Windows-Setup-1.0.0"
+          gh release view $tag --repo "$env:GITHUB_REPOSITORY" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $setup $checksum --repo "$env:GITHUB_REPOSITORY" --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Falha no upload do instalador Windows." }
+            gh release edit $tag --repo "$env:GITHUB_REPOSITORY" --title "Algorithomus para Windows 1.0.0" --prerelease
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao atualizar a Release Windows." }
+          } else {
+            gh release create $tag $setup $checksum --repo "$env:GITHUB_REPOSITORY" --title "Algorithomus para Windows 1.0.0" --notes "Aplicativo desktop WPF para Windows 10 x64 (1809 ou posterior) e Windows 11 x64. Inclui a cópia offline completa do Algorithomus, mídia e ícone oficiais, WebView2 Evergreen Standalone Installer e .NET Framework 4.8 offline installer, executados apenas quando necessários. Usa o servidor configurado quando acessível, alterna para os arquivos locais quando ele fica indisponível e permite definir um servidor HTTP/HTTPS na rede Wi-Fi local pelo arquivo server-url.txt. Mouse, teclado físico, touchpad, toque e Gamepad API ficam disponíveis no Windows. As versões Android permanecem separadas." --prerelease --target "${{ github.sha }}"
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao criar a Release Windows." }
+          }
+          gh release view $tag --repo "$env:GITHUB_REPOSITORY" --json url,assets --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
+
+      - name: Save the installer as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Algorithomus-Windows-Setup-1.0.0
+          path: |
+            dist/Algorithomus-Windows-Setup-1.0.0.exe
+            dist/Algorithomus-Windows-Setup-1.0.0.sha256.txt
+          if-no-files-found: error
+          retention-days: 30
