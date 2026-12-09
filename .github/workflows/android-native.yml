@@ -50,25 +50,33 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check Pillow
           python android-native/tools/prepare_release_assets.py
-      - name: Validate injected keyboard and controller JavaScript
+      - name: Validate touch-only Android input policy
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
-          import textwrap
+
           source = Path("android-native/app/src/main/kotlin/br/com/algorithomus/android/MainActivity.kt").read_text(encoding="utf-8")
-          match = re.search(
-              r'private fun installKeyboardAndControllerSupport\(\)\s*\{\s*val script = """(.*?)"""\.trimIndent\(\)',
-              source,
-              re.S,
+          required = (
+              "override fun dispatchKeyEvent(event: KeyEvent): Boolean",
+              "override fun dispatchTouchEvent(event: MotionEvent): Boolean",
+              "override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean",
+              "InputDevice.SOURCE_MOUSE",
+              "InputDevice.SOURCE_JOYSTICK",
+              "InputDevice.KEYBOARD_TYPE_NONE",
           )
-          if not match:
-              raise SystemExit("Não foi possível localizar o JavaScript dos controles.")
-          output = Path("/tmp/algorithomus-input-controls.js")
-          output.write_text(textwrap.dedent(match.group(1)), encoding="utf-8")
-          print(f"JavaScript extraído para validação: {output}")
+          forbidden = (
+              "installKeyboardAndControllerSupport",
+              "mapControllerKey",
+              "sendControllerInput",
+              "activeJoystickKeys",
+              "updateJoystickKey",
+          )
+          missing = [item for item in required if item not in source]
+          remaining = [item for item in forbidden if item in source]
+          if missing or remaining:
+              raise SystemExit(f"Política touch-only inválida. Ausentes: {missing}; código antigo restante: {remaining}")
+          print("Política touch-only validada: teclado virtual do Android permanece disponível; entrada física externa é bloqueada.")
           PY
-          node --check /tmp/algorithomus-input-controls.js
       - name: Build native release APK
         run: gradle --no-daemon --stacktrace -p android-native :app:assembleRelease
       - name: Sign APK with V1, V2, V3 and V4
@@ -119,7 +127,7 @@ jobs:
 
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           UNSIGNED="android-native/app/build/outputs/apk/release/app-release-unsigned.apk"
-          APK="android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.7.apk"
+          APK="android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.8.apk"
           test -s "$UNSIGNED"
           "$BUILD_TOOLS/apksigner" sign \
             --ks "$KEYSTORE" \
@@ -146,8 +154,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          RELEASE_TAG="Android-APK-1.0.7"
-          RELEASE_TITLE="Algorithomus Android APK 1.0.7"
+          RELEASE_TAG="Android-APK-1.0.8"
+          RELEASE_TITLE="Algorithomus Android APK 1.0.8"
 
           # Publish this APK version in its own release entry.
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -159,7 +167,7 @@ jobs:
             gh release create "$RELEASE_TAG" "$APK" "$APK.idsig" \
               --repo "$GITHUB_REPOSITORY" \
               --title "$RELEASE_TITLE" \
-              --notes "Remove o modo paisagem e mantém o aplicativo travado em orientação retrato, tanto no Android quanto na interface do telefone virtual. Remove a rotação e o ajuste de layout para paisagem, mantendo o dimensionamento vertical e o suporte existente a controles PlayStation, Xbox e gamepads HID por USB OTG e Bluetooth. As versões anteriores permanecem disponíveis." \
+              --notes "Mantém o aplicativo Android bloqueado no modo retrato e voltado exclusivamente ao toque na tela. Remove os recursos adicionais de teclado físico, mouse e controles/gamepads desta versão. O teclado virtual do Android continua disponível para digitação em campos de texto. Recursos avançados de teclado, mouse e controles ficam reservados à versão Windows. As versões anteriores permanecem disponíveis." \
               --prerelease --target "$GITHUB_SHA"
           fi
 
@@ -169,9 +177,9 @@ jobs:
       - name: Save APK build outputs
         uses: actions/upload-artifact@v4
         with:
-          name: Algorithomus-Android-Native-1.0.7
+          name: Algorithomus-Android-Native-1.0.8
           path: |
-            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.7.apk
-            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.7.apk.idsig
+            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.8.apk
+            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.8.apk.idsig
           if-no-files-found: error
           retention-days: 30
