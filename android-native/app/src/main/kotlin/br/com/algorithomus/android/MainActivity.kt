@@ -2,6 +2,7 @@ package br.com.algorithomus.android
 
 import android.app.DownloadManager
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
@@ -56,10 +57,13 @@ class MainActivity : android.app.Activity() {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); fitsSystemWindows = false }
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            fitsSystemWindows = BuildConfig.GOOGLEBOOK_EDITION
+        }
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
-            isVerticalScrollBarEnabled = false
+            isVerticalScrollBarEnabled = BuildConfig.GOOGLEBOOK_EDITION
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -97,7 +101,8 @@ class MainActivity : android.app.Activity() {
         settings.allowFileAccess = false
         settings.allowContentAccess = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) settings.safeBrowsingEnabled = true
-        settings.userAgentString = settings.userAgentString + " AlgorithomusAndroid/1.0"
+        settings.userAgentString = settings.userAgentString +
+            if (BuildConfig.GOOGLEBOOK_EDITION) " AlgorithomusGooglebook/1.0" else " AlgorithomusAndroid/1.0"
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false)
@@ -141,6 +146,11 @@ class MainActivity : android.app.Activity() {
     }
 
     private fun applyViewportFix() {
+        if (BuildConfig.GOOGLEBOOK_EDITION) {
+            injectGooglebookDesktopSupport()
+            return
+        }
+
         val script = """
             (function() {
               var viewport = document.querySelector('meta[name="viewport"]');
@@ -208,6 +218,21 @@ class MainActivity : android.app.Activity() {
         webView.evaluateJavascript(script, null)
     }
 
+    private fun injectGooglebookDesktopSupport() {
+        // These scripts are based on the proven Windows desktop input and layout
+        // behavior, but contain no Windows host messaging or WPF-specific actions.
+        val scripts = arrayOf("googlebook-desktop.js", "googlebook-gamepad.js")
+        scripts.forEach { scriptName ->
+            try {
+                val source = assets.open(scriptName).bufferedReader().use { it.readText() }
+                webView.evaluateJavascript(source, null)
+            } catch (_: Exception) {
+                // Keep touch and native WebView input available if an optional
+                // desktop helper is unavailable on a particular WebView build.
+            }
+        }
+    }
+
     /**
      * Esta compilação Android é exclusiva para tela sensível ao toque.
      * Teclados físicos, controles, mouses, trackballs e canetas são ignorados.
@@ -215,6 +240,10 @@ class MainActivity : android.app.Activity() {
      * do WebView para permitir a digitação em campos de texto.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Googlebook is a desktop Android environment: let the WebView receive
+        // physical keyboards and controllers. The standard phone APK stays touch-only.
+        if (BuildConfig.GOOGLEBOOK_EDITION) return super.dispatchKeyEvent(event)
+
         val device = event.device
         val isGameController = event.isFromSource(InputDevice.SOURCE_GAMEPAD) ||
             event.isFromSource(InputDevice.SOURCE_DPAD) ||
@@ -228,6 +257,8 @@ class MainActivity : android.app.Activity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (BuildConfig.GOOGLEBOOK_EDITION) return super.dispatchTouchEvent(event)
+
         val isExternalPointer = event.isFromSource(InputDevice.SOURCE_MOUSE) ||
             event.isFromSource(InputDevice.SOURCE_STYLUS)
         if (isExternalPointer) return true
@@ -235,6 +266,8 @@ class MainActivity : android.app.Activity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (BuildConfig.GOOGLEBOOK_EDITION) return super.dispatchGenericMotionEvent(event)
+
         val isExternalInput = event.isFromSource(InputDevice.SOURCE_MOUSE) ||
             event.isFromSource(InputDevice.SOURCE_TRACKBALL) ||
             event.isFromSource(InputDevice.SOURCE_JOYSTICK) ||
@@ -324,6 +357,18 @@ class MainActivity : android.app.Activity() {
     }
 
     private fun enterImmersiveMode() {
+        if (BuildConfig.GOOGLEBOOK_EDITION) {
+            // Keep the Googlebook desktop window chrome and system navigation visible.
+            window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.setDecorFitsSystemWindows(true)
+            }
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+            window.statusBarColor = Color.rgb(16, 16, 16)
+            window.navigationBarColor = Color.rgb(16, 16, 16)
+            return
+        }
+
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
@@ -350,6 +395,23 @@ class MainActivity : android.app.Activity() {
         if (hasFocus) {
             enterImmersiveMode()
             if (::webView.isInitialized && !webView.hasFocus()) webView.requestFocus()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (BuildConfig.GOOGLEBOOK_EDITION && ::webView.isInitialized) {
+            webView.post {
+                webView.requestLayout()
+                applyViewportFix()
+            }
+        }
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode)
+        if (BuildConfig.GOOGLEBOOK_EDITION && ::webView.isInitialized) {
+            webView.post { applyViewportFix() }
         }
     }
 
