@@ -25,7 +25,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 150
     env:
-      APP_VERSION: "1.0.11"
+      APP_VERSION: "1.0.12"
 
     steps:
       - name: Checkout repository
@@ -105,8 +105,14 @@ jobs:
           }
           if (-not (Test-Path (Join-Path $publishDirectory "Assets/windows-storage.js"))) { throw "O salvamento automático local não foi incluído." }
           $appSource = Get-Content "windows-native/app/MainWindow.xaml.cs" -Raw
-          foreach ($requiredHostFeature in @('WebResourceRequested', 'Window_WndProc', 'SystemEvents.DisplaySettingsChanged', 'NavigateToLocalCopyAsync();')) {
+          foreach ($requiredHostFeature in @('Window_WndProc', 'SystemEvents.DisplaySettingsChanged', 'NavigateToLocalCopyAsync();', 'NetworkChange.NetworkAvailabilityChanged += NetworkAvailabilityChanged;', 'NetworkChange.NetworkAddressChanged += NetworkAddressChanged;', 'private void NetworkAddressChanged(', '_networkReconnectPending', '_originalWarningAcknowledged')) {
             if (-not $appSource.Contains($requiredHostFeature)) { throw "Integração nativa ausente: $requiredHostFeature" }
+          }
+          if (-not $appSource.Contains('_networkTimer.Interval = TimeSpan.FromSeconds(5);')) {
+            throw "A verificação automática de conectividade precisa ocorrer a cada cinco segundos."
+          }
+          if ($appSource.Contains('AddWebResourceRequestedFilter') -or $appSource.Contains('Core_WebResourceRequested')) {
+            throw "O WebView2 deve usar o mapeamento nativo de host virtual, sem interceptação customizada dos arquivos de aplicativos."
           }
           $messageHandlerCount = [regex]::Matches($appSource, "private void Core_WebMessageReceived\s*\(").Count
           if ($messageHandlerCount -ne 1) { throw "Deve existir exatamente um manipulador de mensagens WebView2." }
@@ -136,7 +142,7 @@ jobs:
             throw "O WebView2 precisa permanecer oculto até a primeira navegação concluir."
           }
           $layoutSource = Get-Content "windows-native/app/Assets/windows-layout.js" -Raw
-          foreach ($requiredLayoutFeature in @('algorithomus-windows-force-original-warning', '#intro-warn{z-index:2147483646!important;}')) {
+          foreach ($requiredLayoutFeature in @('if (window !== window.top) return;', 'algorithomus-windows-force-original-warning', '#intro-warn{z-index:2147483646!important;}', 'algorithomus:original-warning-dismissed')) {
             if (-not $layoutSource.Contains($requiredLayoutFeature)) { throw "Fluxo de abertura original incompleto: $requiredLayoutFeature" }
           }
           if ($layoutSource.Contains('.intro-white,.intro-whiteout,.intro-blink,.boot-flash')) {
@@ -240,7 +246,7 @@ jobs:
       - name: Compile compact and full offline Windows installers
         shell: pwsh
         run: |
-          $env:APP_VERSION = "1.0.11"
+          $env:APP_VERSION = "1.0.12"
           $compiler = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $compiler)) {
             $found = Get-ChildItem "C:\Program Files (x86)" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -254,8 +260,8 @@ jobs:
           & $compiler "/DOfflineBuild=1" "windows-native/installer/Algorithomus.iss"
           if ($LASTEXITCODE -ne 0) { throw "A compilação do instalador offline completo falhou." }
 
-          $compact = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Setup-1.0.11.exe"
-          $offline = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Offline-Setup-1.0.11.exe"
+          $compact = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Setup-1.0.12.exe"
+          $offline = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Offline-Setup-1.0.12.exe"
           if (-not (Test-Path $compact)) { throw "O instalador compacto não foi criado." }
           if (-not (Test-Path $offline)) { throw "O instalador offline completo não foi criado." }
 
@@ -278,32 +284,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $compact = "dist/Algorithomus-Windows-Setup-1.0.11.exe"
-          $compactChecksum = "dist/Algorithomus-Windows-Setup-1.0.11.sha256.txt"
-          $offline = "dist/Algorithomus-Windows-Offline-Setup-1.0.11.exe"
-          $offlineChecksum = "dist/Algorithomus-Windows-Offline-Setup-1.0.11.sha256.txt"
+          $compact = "dist/Algorithomus-Windows-Setup-1.0.12.exe"
+          $compactChecksum = "dist/Algorithomus-Windows-Setup-1.0.12.sha256.txt"
+          $offline = "dist/Algorithomus-Windows-Offline-Setup-1.0.12.exe"
+          $offlineChecksum = "dist/Algorithomus-Windows-Offline-Setup-1.0.12.sha256.txt"
 
           $compactHash = (Get-FileHash $compact -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$compactHash  Algorithomus-Windows-Setup-1.0.11.exe" | Set-Content -Path $compactChecksum -Encoding ascii
+          "$compactHash  Algorithomus-Windows-Setup-1.0.12.exe" | Set-Content -Path $compactChecksum -Encoding ascii
           $offlineHash = (Get-FileHash $offline -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$offlineHash  Algorithomus-Windows-Offline-Setup-1.0.11.exe" | Set-Content -Path $offlineChecksum -Encoding ascii
+          "$offlineHash  Algorithomus-Windows-Offline-Setup-1.0.12.exe" | Set-Content -Path $offlineChecksum -Encoding ascii
 
-          $tag = "Windows-Setup-1.0.11"
-          $notes = "Algorithomus para Windows 1.0.11. Corrige a tela branca de inicialização anterior ao aviso original: o WebView2 começa com fundo escuro e sua superfície permanece oculta enquanto o navegador e a primeira página offline são preparados; ela só é exibida após a navegação inicial concluir. O aviso vermelho original e seu botão Entendi continuam sendo os primeiros elementos do jogo. Os efeitos de flash do próprio jogo permanecem inalterados. Não adiciona uma tela de aviso, tela de carregamento ou reinicialização. Também mantém o cabeçalho com contraste reforçado, tela cheia integrada, acesso ao menu Iniciar e à barra de tarefas quando o aplicativo perde o foco, modo offline local e conexão remota por F5. Inclui salvamento automático, controles de teclado e touch e os mesmos dois instaladores: compacto com dependências web sob demanda e Offline Setup com dependências Microsoft completas. Suporta Windows 10 x64 (versão 1809 ou posterior) e Windows 11 x64."
+          $tag = "Windows-Setup-1.0.12"
+          $notes = "Algorithomus para Windows 1.0.12. Corrige a abertura dos aplicativos internos: remove a interceptação personalizada das requisições de arquivos e restaura o mapeamento nativo do host virtual WebView2, igual ao comportamento das versões anteriores e ao carregamento local do Android. O script de layout do telefone agora é aplicado apenas ao documento principal, sem sobrescrever o CSS das páginas internas dos aplicativos. A auditoria também confere as rotas dinâmicas de aplicativos declaradas em js/config.js e exige que cada rota tenha seu index.html. Corrige a conexão automática: acompanha os eventos de disponibilidade e mudança de endereço de rede do Windows e verifica o servidor HTTPS a cada cinco segundos; quando a internet cai, usa os arquivos locais, e quando volta, reconecta automaticamente depois que o aviso original do jogo foi confirmado. A abertura continua começando pela página local e pelo aviso original, sem tela extra nem recarga durante a confirmação inicial. Mantém o fundo escuro de inicialização, os flashes originais, o cabeçalho contrastado, tela cheia, salvamento automático e os instaladores compacto e offline para Windows 10/11 x64."
 
-          gh release create $tag $compact $compactChecksum $offline $offlineChecksum --repo "$env:GITHUB_REPOSITORY" --title "Algorithomus para Windows 1.0.11" --notes $notes --prerelease --target ${{ github.sha }}
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao criar a Release Windows 1.0.11." }
+          gh release create $tag $compact $compactChecksum $offline $offlineChecksum --repo "$env:GITHUB_REPOSITORY" --title "Algorithomus para Windows 1.0.12" --notes $notes --prerelease --target ${{ github.sha }}
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao criar a Release Windows 1.0.12." }
 
           gh release view $tag --repo "$env:GITHUB_REPOSITORY" --json url,assets --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
 
       - name: Save both installers as workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Algorithomus-Windows-Installers-1.0.11
+          name: Algorithomus-Windows-Installers-1.0.12
           path: |
-            dist/Algorithomus-Windows-Setup-1.0.11.exe
-            dist/Algorithomus-Windows-Setup-1.0.11.sha256.txt
-            dist/Algorithomus-Windows-Offline-Setup-1.0.11.exe
-            dist/Algorithomus-Windows-Offline-Setup-1.0.11.sha256.txt
+            dist/Algorithomus-Windows-Setup-1.0.12.exe
+            dist/Algorithomus-Windows-Setup-1.0.12.sha256.txt
+            dist/Algorithomus-Windows-Offline-Setup-1.0.12.exe
+            dist/Algorithomus-Windows-Offline-Setup-1.0.12.sha256.txt
           if-no-files-found: error
           retention-days: 30
