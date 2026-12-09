@@ -5,6 +5,8 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -27,10 +29,15 @@ namespace Algorithomus.Windows
         private string _configurationDirectory;
         private string _serverUrlFile;
         private string _localRoot;
+        private string _storageDirectory;
+        private string _activeOrigin;
+        private string _storageScriptId;
         private Uri _serverUri;
         private bool _webViewReady;
         private bool _isLocalMode = true;
         private bool _isClosing;
+        private bool _allowClose;
+        private bool _closeInProgress;
 
         private string LocalIndexUrl
         {
@@ -46,8 +53,22 @@ namespace Algorithomus.Windows
             NetworkChange.NetworkAvailabilityChanged += NetworkAvailabilityChanged;
         }
 
+        private void ApplyFullscreenBounds()
+        {
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Normal;
+            ShowInTaskbar = false;
+            Topmost = true;
+            Left = 0;
+            Top = 0;
+            Width = SystemParameters.PrimaryScreenWidth;
+            Height = SystemParameters.PrimaryScreenHeight;
+        }
+
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            ApplyFullscreenBounds();
             try
             {
                 LoadingText.Text = "Preparando os arquivos locais e o navegador integrado...";
@@ -66,11 +87,13 @@ namespace Algorithomus.Windows
                         Path.Combine(_localRoot, "index.html"));
                 }
 
-                string userDataFolder = Path.Combine(
+                string localDataRoot = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Algorithomus",
-                    "WebView2");
+                    "Algorithomus");
+                string userDataFolder = Path.Combine(localDataRoot, "WebView2");
+                _storageDirectory = Path.Combine(localDataRoot, "PersistentStorage");
                 Directory.CreateDirectory(userDataFolder);
+                Directory.CreateDirectory(_storageDirectory);
 
                 CoreWebView2Environment environment =
                     await CoreWebView2Environment.CreateAsync(null, userDataFolder);
@@ -91,13 +114,16 @@ namespace Algorithomus.Windows
                 string assetDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets");
                 string layoutScript = File.ReadAllText(Path.Combine(assetDirectory, "windows-layout.js"));
                 string gamepadScript = File.ReadAllText(Path.Combine(assetDirectory, "windows-gamepad.js"));
+                string desktopScript = File.ReadAllText(Path.Combine(assetDirectory, "windows-desktop.js"));
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(layoutScript);
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(gamepadScript);
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(desktopScript);
 
                 core.NavigationCompleted += Core_NavigationCompleted;
                 core.NewWindowRequested += Core_NewWindowRequested;
                 core.DownloadStarting += Core_DownloadStarting;
                 core.ProcessFailed += Core_ProcessFailed;
+                core.WebMessageReceived += Core_WebMessageReceived;
 
                 _webViewReady = true;
                 _networkTimer.Start();
@@ -113,6 +139,7 @@ namespace Algorithomus.Windows
                     "Algorithomus — erro de inicialização",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
+                _allowClose = true;
                 Close();
             }
         }
@@ -179,14 +206,14 @@ namespace Algorithomus.Windows
                         _isLocalMode = false;
                         LoadingText.Text = "Conectando ao servidor Algorithomus...";
                         LoadingOverlay.Visibility = Visibility.Visible;
-                        Browser.CoreWebView2.Navigate(_serverUri.AbsoluteUri);
+                        await NavigateWithStorageAsync(_serverUri.AbsoluteUri);
                     }
                 }
                 else
                 {
                     StatusText.Text = "Modo offline — arquivos locais";
                     if (forceNavigation || !_isLocalMode)
-                        NavigateToLocalCopy();
+                        await NavigateToLocalCopyAsync();
                 }
             }
             finally
@@ -195,7 +222,7 @@ namespace Algorithomus.Windows
             }
         }
 
-        private void NavigateToLocalCopy()
+        private async Task NavigateToLocalCopyAsync()
         {
             if (!_webViewReady || _isClosing)
                 return;
@@ -203,7 +230,173 @@ namespace Algorithomus.Windows
             _isLocalMode = true;
             LoadingText.Text = "Abrindo a versão local incluída no instalador...";
             LoadingOverlay.Visibility = Visibility.Visible;
-            Browser.CoreWebView2.Navigate(LocalIndexUrl);
+            await NavigateWithStorageAsync(LocalIndexUrl);
+        }
+
+        private async Task NavigateWithStorageAsync(string url)
+        {
+            if (!_webViewReady || _isClosing)
+                return;
+
+            Uri target;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out target))
+                throw new InvalidOperationException("O endereço do Algorithomus é inválido.");
+
+            _activeOrigin = target.GetLeftPart(UriPartial.Authority);
+            string snapshotPath = GetStorageSnapshotPath(_activeOrigin);
+            string savedJson = "{}";
+            try
+            {
+                if (File.Exists(snapshotPath))
+                {
+                    string candidate = File.ReadAllText(snapshotPath, Encoding.UTF8);
+                    if (!String.IsNullOrWhiteSpace(candidate) && candidate.TrimStart().StartsWith("{"))
+                        savedJson = candidate;
+                }
+            }
+            catch
+            {
+                savedJson = "{}";
+            }
+
+            string assetDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets");
+            string template = File.ReadAllText(Path.Combine(assetDirectory, "windows-storage.js"));
+            string script = template
+                .Replace("__ALG_ORIGIN_LITERAL__", ToJavaScriptStringLiteral(_activeOrigin))
+                .Replace("__ALG_STORAGE_LITERAL__", ToJavaScriptStringLiteral(savedJson));
+
+            CoreWebView2 core = Browser.CoreWebView2;
+            if (!String.IsNullOrEmpty(_storageScriptId))
+            {
+                try { core.RemoveScriptToExecuteOnDocumentCreated(_storageScriptId); }
+                catch { }
+                _storageScriptId = null;
+            }
+
+            _storageScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
+            if (_isClosing) return;
+            core.Navigate(target.AbsoluteUri);
+        }
+
+        private string GetStorageSnapshotPath(string origin)
+        {
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(origin));
+                string name = BitConverter.ToString(hash).Replace("-", String.Empty);
+                return Path.Combine(_storageDirectory, name + ".json");
+            }
+        }
+
+        private static string ToJavaScriptStringLiteral(string value)
+        {
+            StringBuilder builder = new StringBuilder(value.Length + 2);
+            builder.Append('"');
+            foreach (char character in value)
+            {
+                switch (character)
+                {
+                    case '"': builder.Append("\\\""); break;
+                    case '\\': builder.Append("\\\\"); break;
+                    case '\b': builder.Append("\\b"); break;
+                    case '\f': builder.Append("\\f"); break;
+                    case '\n': builder.Append("\\n"); break;
+                    case '\r': builder.Append("\\r"); break;
+                    case '\t': builder.Append("\\t"); break;
+                    default:
+                        if (character < 32 || character == '\u2028' || character == '\u2029')
+                            builder.Append("\\u").Append(((int)character).ToString("x4"));
+                        else
+                            builder.Append(character);
+                        break;
+                }
+            }
+            builder.Append('"');
+            return builder.ToString();
+        }
+
+        private void Core_WebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string message;
+            try { message = e.TryGetWebMessageAsString(); }
+            catch { return; }
+
+            if (message == "algorithomus:exit")
+            {
+                Dispatcher.BeginInvoke(new Action(() => Close()));
+                return;
+            }
+
+            if (String.IsNullOrWhiteSpace(message) || message.Length > 12000000 ||
+                !message.TrimStart().StartsWith("{") || String.IsNullOrEmpty(_activeOrigin))
+                return;
+
+            Uri source;
+            if (!Uri.TryCreate(e.Source, UriKind.Absolute, out source))
+                return;
+            string sourceOrigin = source.GetLeftPart(UriPartial.Authority);
+            if (!String.Equals(sourceOrigin, _activeOrigin, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            try
+            {
+                string destination = GetStorageSnapshotPath(sourceOrigin);
+                string temporary = destination + ".tmp";
+                File.WriteAllText(temporary, message, Encoding.UTF8);
+                if (File.Exists(destination))
+                {
+                    try
+                    {
+                        File.Replace(temporary, destination, null);
+                    }
+                    catch
+                    {
+                        if (File.Exists(destination)) File.Delete(destination);
+                        File.Move(temporary, destination);
+                    }
+                }
+                else
+                {
+                    File.Move(temporary, destination);
+                }
+            }
+            catch
+            {
+                // WebView2's own persistent profile remains a second save layer.
+            }
+        }
+
+        private async Task FlushAndCloseAsync()
+        {
+            if (_closeInProgress) return;
+            _closeInProgress = true;
+            try
+            {
+                if (Browser != null && Browser.CoreWebView2 != null)
+                {
+                    await Browser.CoreWebView2.ExecuteScriptAsync(
+                        "try { if (window.__algorithomusPersistNow) window.__algorithomusPersistNow(); } catch (e) {}");
+                    await Task.Delay(350);
+                }
+            }
+            catch { }
+
+            _allowClose = true;
+            Close();
+        }
+
+        private async Task NavigateToLocalCopyFromEventAsync()
+        {
+            try
+            {
+                await NavigateToLocalCopyAsync();
+            }
+            catch (Exception ex)
+            {
+                LoadingText.Text = "Não foi possível abrir a cópia local do Algorithomus.";
+                StatusText.Text = "Falha ao abrir arquivos locais";
+                MessageBox.Show(ex.Message, "Algorithomus", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void Core_NavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
@@ -220,7 +413,7 @@ namespace Algorithomus.Windows
             if (!_isLocalMode)
             {
                 StatusText.Text = "Servidor indisponível — usando arquivos locais";
-                NavigateToLocalCopy();
+                _ = NavigateToLocalCopyFromEventAsync();
             }
             else
             {
@@ -284,13 +477,13 @@ namespace Algorithomus.Windows
                     try
                     {
                         if (_isLocalMode)
-                            Browser.CoreWebView2.Navigate(LocalIndexUrl);
+                            _ = NavigateToLocalCopyFromEventAsync();
                         else
-                            Browser.CoreWebView2.Navigate(_serverUri.AbsoluteUri);
+                            _ = NavigateWithStorageAsync(_serverUri.AbsoluteUri);
                     }
                     catch
                     {
-                        NavigateToLocalCopy();
+                        _ = NavigateToLocalCopyFromEventAsync();
                     }
                 }
             }));
@@ -350,8 +543,23 @@ namespace Algorithomus.Windows
             }
         }
 
+        private void Exit_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
         private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            bool altF4 = (e.Key == Key.F4 && (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt) ||
+                         (e.Key == Key.System && e.SystemKey == Key.F4 &&
+                          (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt);
+            if (e.Key == Key.Escape || altF4)
+            {
+                e.Handled = true;
+                Close();
+                return;
+            }
+
             if (e.Key == Key.F5)
             {
                 e.Handled = true;
@@ -370,6 +578,13 @@ namespace Algorithomus.Windows
 
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (!_allowClose && !_isClosing && _webViewReady)
+            {
+                e.Cancel = true;
+                _ = FlushAndCloseAsync();
+                return;
+            }
+
             _isClosing = true;
             _networkTimer.Stop();
             NetworkChange.NetworkAvailabilityChanged -= NetworkAvailabilityChanged;
