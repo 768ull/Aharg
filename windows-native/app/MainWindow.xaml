@@ -15,6 +15,7 @@
         Foreground="#F2F5FA"
         Loaded="Window_Loaded"
         Activated="Window_Activated"
+        Deactivated="Window_Deactivated"
         Closing="Window_Closing"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
