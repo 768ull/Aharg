@@ -39,7 +39,10 @@ STATE_JS = r"""
     homeCount: (document.querySelector("#homeGrid")?.children.length || 0) +
       (document.querySelector("#homeGridSecondary")?.children.length || 0),
     page: document.querySelector("#homeTab1")?.getAttribute("aria-selected") === "true" ? 1 : 0,
+    appLayerVisible: visible(appLayer),
     appChildren: appLayer?.children.length || 0,
+    appLayerHtml: (appLayer?.innerHTML || "").length,
+    appIframes: appLayer?.querySelectorAll("iframe").length || 0,
     appText: (appLayer?.innerText || "").trim().slice(0, 250),
     bootText: (document.querySelector("#bootStep")?.innerText || "").trim()
   };
@@ -405,13 +408,13 @@ def capture_variant(apk: Path, package: str, edition: str, output: Path,
                 app_results.append({"name": item["label"], "status": "não clicável"})
                 continue
             opened = wait_until(devtools,
-                lambda s: s.get("layerVisible") and
-                  (s.get("layerChildren", 0) > 0 or s.get("layerHtml", 0) > 20 or s.get("iframes", 0) > 0)
+                lambda s: (s.get("appLayerVisible") and
+                  (s.get("appChildren", 0) > 0 or s.get("appLayerHtml", 0) > 20 or s.get("appIframes", 0) > 0))
                   or not s.get("homeVisible"),
                 9, f"abertura de {item['label']}")
             time.sleep(2.5)
-            if not (opened.get("layerChildren", 0) or opened.get("layerHtml", 0) > 20 or
-                    opened.get("iframes", 0) or not opened.get("homeVisible")):
+            if not (opened.get("appChildren", 0) or opened.get("appLayerHtml", 0) > 20 or
+                    opened.get("appIframes", 0) or not opened.get("homeVisible")):
                 app_results.append({"name": item["label"], "status": "não abriu pela tela inicial"})
                 tap_home(devtools)
                 continue
