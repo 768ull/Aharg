@@ -2,6 +2,7 @@
 """Copy the same offline website payload used by Android and create the Windows icon."""
 from __future__ import annotations
 
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -28,6 +29,33 @@ def main() -> None:
     if WINDOWS_WWW.exists():
         shutil.rmtree(WINDOWS_WWW)
     shutil.copytree(ANDROID_WWW, WINDOWS_WWW)
+
+    # WebView2's virtual-host folder mapping is a static-file mapper. The Android
+    # AssetLoader/browser route accepts "apps/name/" as an app index route, but
+    # Windows must request the exact file to avoid the Chromium directory error.
+    app_config = WINDOWS_WWW / "js" / "config.js"
+    if not app_config.is_file():
+        raise SystemExit("O pacote Android não contém js/config.js.")
+    config_text = app_config.read_text(encoding="utf-8")
+    route_pattern = re.compile(r"""(\burl\s*:\s*['"])(apps/[^'"]+)(['"])""")
+    rewritten_routes = 0
+
+    def use_explicit_app_index(match: re.Match[str]) -> str:
+        nonlocal rewritten_routes
+        route = match.group(2)
+        path, separator, query = route.partition("?")
+        if path.endswith("/"):
+            path += "index.html"
+            rewritten_routes += 1
+        return match.group(1) + path + (separator + query if separator else "") + match.group(3)
+
+    config_text = route_pattern.sub(use_explicit_app_index, config_text)
+    if rewritten_routes < 6:
+        raise SystemExit(
+            f"Poucas URLs de aplicativos puderam ser convertidas para index.html: {rewritten_routes}."
+        )
+    app_config.write_text(config_text, encoding="utf-8")
+    print(f"[Windows] {rewritten_routes} rotas de aplicativos convertidas para index.html explícito.")
 
     sys.path.insert(0, str(ANDROID_TOOLS))
     from make_icons import load_master
