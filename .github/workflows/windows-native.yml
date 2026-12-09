@@ -141,6 +141,10 @@ jobs:
               -not $appSource.Contains("Browser.Visibility = Visibility.Visible;")) {
             throw "O WebView2 precisa permanecer oculto até a primeira navegação concluir."
           }
+          $windowsAssetsPrep = Get-Content "windows-native/tools/prepare_windows_assets.py" -Raw
+          foreach ($requiredAssetFeature in @('use_explicit_app_index', 'index.html explícito')) {
+            if (-not $windowsAssetsPrep.Contains($requiredAssetFeature)) { throw "A preparação Windows dos aplicativos está incompleta: $requiredAssetFeature" }
+          }
           $layoutSource = Get-Content "windows-native/app/Assets/windows-layout.js" -Raw
           foreach ($requiredLayoutFeature in @('if (window !== window.top) return;', 'algorithomus-windows-force-original-warning', '#intro-warn{z-index:2147483646!important;}', 'algorithomus:original-warning-dismissed')) {
             if (-not $layoutSource.Contains($requiredLayoutFeature)) { throw "Fluxo de abertura original incompleto: $requiredLayoutFeature" }
