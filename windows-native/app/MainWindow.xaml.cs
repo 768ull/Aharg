@@ -9,6 +9,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -29,6 +31,8 @@ namespace Algorithomus.Windows
         private string _configurationDirectory;
         private string _serverUrlFile;
         private string _localRoot;
+        private string _storageFile;
+        private readonly JavaScriptSerializer _json = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
         private string _storageDirectory;
         private string _activeOrigin;
         private string _storageScriptId;
@@ -71,12 +75,20 @@ namespace Algorithomus.Windows
             ApplyFullscreenBounds();
             try
             {
+                // Borderless full-screen: cover the Windows taskbar and pinned apps.
+                WindowState = WindowState.Normal;
+                Left = 0;
+                Top = 0;
+                Width = SystemParameters.PrimaryScreenWidth;
+                Height = SystemParameters.PrimaryScreenHeight;
+                Topmost = true;
                 LoadingText.Text = "Preparando os arquivos locais e o navegador integrado...";
                 _configurationDirectory = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     "Algorithomus");
                 Directory.CreateDirectory(_configurationDirectory);
                 _serverUrlFile = Path.Combine(_configurationDirectory, "server-url.txt");
+                _storageFile = Path.Combine(_configurationDirectory, "phone-storage.json");
                 _serverUri = ReadConfiguredServerUri();
 
                 _localRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", "www");
@@ -393,6 +405,47 @@ namespace Algorithomus.Windows
                 LoadingText.Text = "Não foi possível abrir a cópia local do Algorithomus.";
                 StatusText.Text = "Falha ao abrir arquivos locais";
                 MessageBox.Show(ex.Message, "Algorithomus", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void Core_WebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            if (_isClosing) return;
+            string message;
+            try { message = e.TryGetWebMessageAsString(); }
+            catch { return; }
+
+            if (message == "algorithomus:exit")
+            {
+                Close();
+                return;
+            }
+
+            try
+            {
+                Dictionary<string, object> payload = _json.Deserialize<Dictionary<string, object>>(message);
+                if (payload == null || !payload.ContainsKey("type") ||
+                    !String.Equals(Convert.ToString(payload["type"]), "algorithomus-storage", StringComparison.Ordinal) ||
+                    !payload.ContainsKey("origin") || !payload.ContainsKey("values"))
+                    return;
+
+                string origin = Convert.ToString(payload["origin"]);
+                if (String.IsNullOrWhiteSpace(origin) || origin.Length > 512) return;
+                Dictionary<string, object> all = new Dictionary<string, object>();
+                if (File.Exists(_storageFile))
+                {
+                    try { all = _json.Deserialize<Dictionary<string, object>>(File.ReadAllText(_storageFile)) ?? all; }
+                    catch { all = new Dictionary<string, object>(); }
+                }
+                all[origin] = payload["values"];
+                string tempFile = _storageFile + ".tmp";
+                File.WriteAllText(tempFile, _json.Serialize(all));
+                if (File.Exists(_storageFile)) File.Replace(tempFile, _storageFile, null);
+                else File.Move(tempFile, _storageFile);
+            }
+            catch
+            {
+                // A malformed or oversized browser message must not crash the game.
             }
         }
 
