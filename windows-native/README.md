@@ -19,7 +19,7 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 - Cabeçalho, status e botão X do aplicativo Windows usam contraste reforçado para permanecerem legíveis.
 - Entrada por toque no telefone virtual e redimensionamento automático quando a tela do notebook/tablet muda de orientação ou resolução no Windows 10/11.
 - Ícone oficial gerado a partir da arte-mestre do projeto.
-- A cópia local abre imediatamente para preservar o aviso original. Quando o usuário já confirmou esse aviso e uma queda de internet é detectada, o Windows alterna para os arquivos locais e volta automaticamente ao servidor quando a conexão retorna. A confirmação do aviso fica preservada entre os dois modos.
+- A cópia local abre imediatamente para preservar o aviso original. Quando o usuário já confirmou esse aviso e uma queda de internet é detectada, o Windows alterna para os arquivos locais e volta automaticamente ao servidor quando a conexão retorna. A confirmação do aviso fica preservada durante a sessão, inclusive nas trocas entre os dois modos.
 - Salvamento automático dos dados do navegador em disco, com restauração na próxima abertura e compartilhamento da cópia de salvamento entre os modos online e offline.
 
 ## Teclas do computador
