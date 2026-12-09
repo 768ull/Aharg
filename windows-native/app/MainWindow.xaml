@@ -17,7 +17,8 @@
         Activated="Window_Activated"
         Deactivated="Window_Deactivated"
         Closing="Window_Closing"
-        PreviewKeyDown="Window_PreviewKeyDown">
+        PreviewKeyDown="Window_PreviewKeyDown"
+        SourceInitialized="Window_SourceInitialized">
     <Window.Resources>
         <Style x:Key="ToolbarButton" TargetType="Button">
             <Setter Property="Foreground" Value="#E8EDF6" />
@@ -102,7 +103,8 @@
                            Focusable="True"
                            IsTabStop="True"
                            PreviewTouchDown="Browser_PreviewTouchDown"
-                           PreviewMouseDown="Browser_PreviewMouseDown" />
+                           PreviewMouseDown="Browser_PreviewMouseDown"
+                           PreviewKeyDown="Browser_PreviewKeyDown" />
             <Border x:Name="LoadingOverlay"
                     Background="#F205070C"
                     Panel.ZIndex="10">
