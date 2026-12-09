@@ -371,7 +371,7 @@ def main():
     items=scan(a.android_apk,"Android")+scan(a.googlebook_apk,"Googlebook")
     if not items: raise SystemExit("Nenhum arquivo de imagem encontrado nos APKs.")
     a.output_dir.mkdir(parents=True,exist_ok=True)
-    media=a.output_dir/f"Algorithomus-Midias-e-Imagens-APK-{a.version}.pdf"
+    media=a.output_dir/f"Algorithomus-Imagens-APK-{a.version}.pdf"
     history=a.output_dir/f"Algorithomus-Historia-e-Desenvolvimento-{a.version}.pdf"
     print(f"[inventário] {len(items)} imagens; somente arquivos de imagem serão incluídos.")
     st=setup_styles(); media_pdf(items,media,a.version,st); history_pdf(history,a.version,st)
