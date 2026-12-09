@@ -1,6 +1,12 @@
 name: Generate Algorithomus PDF documents
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/generate_project_pdfs.py"
+      - "docs/README.md"
+      - ".github/workflows/documentation-pdfs.yml"
   workflow_run:
     workflows: ["Build Algorithomus Android Native APK"]
     types: [completed]
@@ -23,7 +29,7 @@ concurrency:
 jobs:
   generate:
     name: Build both project PDFs
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -36,7 +42,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-dejavu-core
-          python -m pip install --disable-pip-version-check reportlab pillow pymupdf cairosvg
+          python -m pip install --disable-pip-version-check reportlab pillow pymupdf cairosvg pillow-heif pillow-avif-plugin
 
       - name: Select Android and Googlebook release
         id: release
@@ -103,8 +109,21 @@ jobs:
               print(f"{path.name}: {doc.page_count} páginas, {doc.embfile_count()} anexos, {path.stat().st_size} bytes")
               if doc.page_count < 1:
                   raise SystemExit(f"PDF vazio: {path}")
-              if "Midias-e-Imagens" in path.name and doc.embfile_count() < 1:
-                  raise SystemExit("O PDF de mídias não contém anexos originais.")
+              if "Imagens-APK" in path.name:
+                  if doc.page_count != doc.embfile_count():
+                      raise SystemExit(f"Esperadas uma página e um anexo por imagem: {path.name}")
+                  for page_no, page in enumerate(doc, 1):
+                      images = page.get_images(full=True)
+                      if len(images) != 1:
+                          raise SystemExit(f"Página {page_no} sem exatamente uma imagem.")
+                      rects = page.get_image_rects(images[0][0])
+                      pr = page.rect
+                      if not rects or not any(abs(r.x0-pr.x0)<0.5 and abs(r.y0-pr.y0)<0.5 and abs(r.x1-pr.x1)<0.5 and abs(r.y1-pr.y1)<0.5 for r in rects):
+                          raise SystemExit(f"Imagem cortada ou página vazia: {page_no}")
+                  for n in range(doc.embfile_count()):
+                      name = doc.embfile_info(n).get("name", "").lower()
+                      if Path(name).suffix.lower() not in {".png",".jpg",".jpeg",".gif",".webp",".bmp",".tif",".tiff",".ico",".icns",".svg",".svgz",".avif",".heic",".heif",".jxl",".apng",".jfif",".wbmp",".xml"}:
+                          raise SystemExit(f"Anexo não é imagem: {name}")
               doc.close()
           PY
 
@@ -120,11 +139,12 @@ jobs:
           TITLE="Documentação Algorithomus - versão $VERSION"
           NOTES="Dois PDFs gerados automaticamente a partir dos APKs da release $SOURCE_TAG.
 
-          1. Algorithomus-Midias-e-Imagens-APK-$VERSION.pdf: catálogo de todos os arquivos de imagem, áudio e vídeo encontrados nas edições Android e Googlebook. Cada arquivo original é incorporado como anexo integral; arquivos não são deduplicados entre edições.
+          1. Algorithomus-Imagens-APK-$VERSION.pdf: galeria visual somente de imagens encontradas nas edições Android e Googlebook. Uma imagem ocupa cada página na proporção original, sem corte; os binários originais também ficam anexados. Áudios e vídeos são totalmente excluídos.
           2. Algorithomus-Historia-e-Desenvolvimento-$VERSION.pdf: explicação da experiência original e do desenvolvimento para Windows, Android e Googlebook OS.
 
           O catálogo informa edição, caminho interno, tipo MIME, tamanho e SHA-256 de cada arquivo."
           if gh release view "$DOCS_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete-asset "$DOCS_TAG" "Algorithomus-Midias-e-Imagens-APK-$VERSION.pdf" --repo "$GITHUB_REPOSITORY" --yes || true
             gh release upload "$DOCS_TAG" dist/*.pdf --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$DOCS_TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES"
           else
