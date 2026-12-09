@@ -21,14 +21,14 @@
   }
 
   window.addEventListener("keydown", function (event) {
-    if (window !== window.top) return;
-
     if (event.key === "Escape" || (event.key === "F4" && event.altKey)) {
       event.preventDefault();
       event.stopImmediatePropagation();
       sendHostMessage("algorithomus:exit");
       return;
     }
+
+    if (window !== window.top) return;
 
     // The left/right arrows switch home pages only. When an app or game is
     // open, its own keyboard controls receive the original arrow keys.
