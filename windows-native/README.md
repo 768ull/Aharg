@@ -82,6 +82,21 @@ O workflow .github/workflows/windows-native.yml:
 6. Baixa os instaladores web e offline oficiais das dependências Microsoft e verifica suas assinaturas Authenticode.
 7. Compila os dois instaladores EXE, publica-os em uma Release Windows separada e salva ambos como artefatos do workflow.
 
+## Controles pelo teclado do PC
+
+- **Enter ou Espaço:** ativa o controle ou aplicativo sob o cursor do mouse; também confirma o botão focado, incluindo o aviso inicial.
+- **Setas esquerda/direita:** troca entre as páginas da tela inicial do telefone, sem capturar essas teclas enquanto um aplicativo/jogo está aberto.
+- **Seta para baixo:** abre a central de notificações/controles rápidos; pressionar novamente fecha a mesma central.
+- **Seta para cima:** abre a etapa de senha/padrão quando a tela de bloqueio do telefone está visível.
+- **Volume + / Volume -:** usa as teclas multimídia do teclado; também aceita as teclas + e -.
+- **P:** aciona o botão lateral de energia do telefone quando a tela inicial está aberta. Teclas multimídia Power/Sleep também são aceitas quando o teclado as disponibiliza.
+- **Backspace:** botão Voltar do telefone.
+- **Home:** botão Início do telefone.
+- **End:** botão Recentes do telefone.
+- **Esc ou Alt+F4:** fecha o Algorithomus após concluir a gravação local.
+
+A tecla **Windows** permanece reservada ao próprio Windows. A barra de tarefas não é mais ocultada pelo aplicativo: em tela cheia ela fica atrás do jogo, e o menu Iniciar pode aparecer normalmente quando a tecla Windows é pressionada. Ao fechar o menu Iniciar, o foco retorna ao Algorithomus.
+
 ## Limites conhecidos
 
 O instalador é x64; não é destinado a Windows de 32 bits ou Windows ARM64. A compilação automática confirma que o código foi construído e os arquivos foram empacotados, mas não substitui o teste do aplicativo em computadores físicos, drivers de touchpad, modelos de gamepad ou configurações particulares do Windows.
