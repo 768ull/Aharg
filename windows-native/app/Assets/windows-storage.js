@@ -1,20 +1,29 @@
 (function () {
   "use strict";
-  var savedByOrigin = __ALG_STORAGE_LITERAL__;
-  var origin = location.origin;
-  var initialStorage = savedByOrigin && savedByOrigin[origin] ? savedByOrigin[origin] : {};
+  var expectedOrigin = __ALG_ORIGIN_LITERAL__;
+  if (location.origin !== expectedOrigin) return;
 
-  // Restore the last native snapshot before the phone and its games initialize.
+  var initialStorage = {};
+  try {
+    initialStorage = JSON.parse(__ALG_STORAGE_LITERAL__) || {};
+  } catch (_) {
+    initialStorage = {};
+  }
+
+  // Restore before the phone and its applications initialize.
   if (window === window.top) {
     try {
       Object.keys(initialStorage).forEach(function (key) {
-        if (typeof initialStorage[key] === "string") localStorage.setItem(key, initialStorage[key]);
+        if (typeof initialStorage[key] === "string") {
+          localStorage.setItem(key, initialStorage[key]);
+        }
       });
     } catch (_) {}
   }
 
   var StoragePrototype = window.Storage && window.Storage.prototype;
   var saveTimer = 0;
+  var dirty = false;
 
   function collectStorage() {
     var values = {};
@@ -27,27 +36,30 @@
     return values;
   }
 
-  function persistNow() {
+  function persistNow(force) {
+    if (!force && !dirty) return;
+    dirty = false;
     try {
-      if (window !== window.top || !window.chrome || !window.chrome.webview) return;
-      window.chrome.webview.postMessage(JSON.stringify({
-        type: "algorithomus-storage",
-        origin: location.origin,
-        values: collectStorage()
-      }));
+      if (!window.chrome || !window.chrome.webview) return;
+      window.chrome.webview.postMessage(
+        "algorithomus:storage:" + JSON.stringify(collectStorage())
+      );
     } catch (_) {}
   }
 
   function scheduleSave() {
+    dirty = true;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(persistNow, 250);
+    saveTimer = setTimeout(function () { persistNow(false); }, 200);
   }
 
+  // Intercept localStorage writes made by the phone and same-origin game frames.
   if (StoragePrototype && !StoragePrototype.__algorithomusPersistent) {
     try {
       var originalSetItem = StoragePrototype.setItem;
       var originalRemoveItem = StoragePrototype.removeItem;
       var originalClear = StoragePrototype.clear;
+
       StoragePrototype.setItem = function (key, value) {
         originalSetItem.call(this, key, value);
         if (this === window.localStorage) scheduleSave();
@@ -60,20 +72,23 @@
         originalClear.call(this);
         if (this === window.localStorage) scheduleSave();
       };
-      Object.defineProperty(StoragePrototype, "__algorithomusPersistent", { value: true });
+      Object.defineProperty(StoragePrototype, "__algorithomusPersistent", {
+        value: true,
+        configurable: false
+      });
     } catch (_) {}
   }
 
   window.addEventListener("storage", scheduleSave);
-  window.addEventListener("pagehide", persistNow);
-  window.addEventListener("beforeunload", persistNow);
+  window.addEventListener("pagehide", function () { persistNow(true); });
+  window.addEventListener("beforeunload", function () { persistNow(true); });
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "hidden") persistNow();
+    if (document.visibilityState === "hidden") persistNow(true);
   });
 
   if (window === window.top) {
-    window.__algorithomusPersistNow = persistNow;
-    window.setInterval(persistNow, 2000);
-    window.setTimeout(persistNow, 500);
+    window.__algorithomusPersistNow = function () { persistNow(true); };
+    window.setInterval(function () { persistNow(false); }, 3000);
+    window.setTimeout(function () { persistNow(true); }, 700);
   }
 })();
