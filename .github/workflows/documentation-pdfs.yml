@@ -1,0 +1,143 @@
+name: Generate Algorithomus PDF documents
+
+on:
+  workflow_run:
+    workflows: ["Build Algorithomus Android Native APK"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      apk_release_tag:
+        description: "Tag Android-Googlebook; vazio usa a release mais recente."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: algorithomus-pdf-documents
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    name: Build both project PDFs
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Install PDF tooling and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+          python -m pip install --disable-pip-version-check reportlab pillow pymupdf cairosvg
+
+      - name: Select Android and Googlebook release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.apk_release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$REQUESTED_TAG" ]]; then
+            APK_RELEASE_TAG="$REQUESTED_TAG"
+          else
+            APK_RELEASE_TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
+              --json tagName,publishedAt,isPrerelease \
+              --jq '[.[] | select(.isPrerelease == false) | select(.tagName | startswith("Android-Googlebook-"))] | sort_by(.publishedAt) | last | .tagName')"
+          fi
+          if [[ -z "$APK_RELEASE_TAG" || "$APK_RELEASE_TAG" == "null" ]]; then
+            echo "::error::Nenhuma release Android-Googlebook publicada foi encontrada."
+            exit 1
+          fi
+          VERSION="$(printf '%s' "$APK_RELEASE_TAG" | sed 's/^Android-Googlebook-//')"
+          if [[ -z "$VERSION" || "$VERSION" == "$APK_RELEASE_TAG" ]]; then
+            echo "::error::Tag inesperada. Use Android-Googlebook-<versão>."
+            exit 1
+          fi
+          echo "tag=$APK_RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Release APK selecionada: $APK_RELEASE_TAG"
+
+      - name: Download both signed APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/algorithomus-apks"
+          gh release download "$APK_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "Algorithomus-Android-Native-$VERSION.apk" \
+            --pattern "Algorithomus-Googlebook-OS-$VERSION.apk" \
+            --dir "$RUNNER_TEMP/algorithomus-apks"
+          test -s "$RUNNER_TEMP/algorithomus-apks/Algorithomus-Android-Native-$VERSION.apk"
+          test -s "$RUNNER_TEMP/algorithomus-apks/Algorithomus-Googlebook-OS-$VERSION.apk"
+          ls -lh "$RUNNER_TEMP/algorithomus-apks"
+
+      - name: Generate and verify the two PDFs
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          python docs/generate_project_pdfs.py \
+            --android-apk "$RUNNER_TEMP/algorithomus-apks/Algorithomus-Android-Native-$VERSION.apk" \
+            --googlebook-apk "$RUNNER_TEMP/algorithomus-apks/Algorithomus-Googlebook-OS-$VERSION.apk" \
+            --output-dir dist \
+            --version "$VERSION"
+          python - <<'PY'
+          from pathlib import Path
+          import fitz
+          pdfs = sorted(Path("dist").glob("*.pdf"))
+          if len(pdfs) != 2:
+              raise SystemExit(f"Esperados exatamente 2 PDFs; encontrados {len(pdfs)}.")
+          for path in pdfs:
+              doc = fitz.open(path)
+              print(f"{path.name}: {doc.page_count} páginas, {doc.embfile_count()} anexos, {path.stat().st_size} bytes")
+              if doc.page_count < 1:
+                  raise SystemExit(f"PDF vazio: {path}")
+              if "Midias-e-Imagens" in path.name and doc.embfile_count() < 1:
+                  raise SystemExit("O PDF de mídias não contém anexos originais.")
+              doc.close()
+          PY
+
+      - name: Publish PDFs in a separate GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+          SOURCE_TAG: ${{ steps.release.outputs.tag }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          DOCS_TAG="Documentacao-Algorithomus-$VERSION"
+          TITLE="Documentação Algorithomus - versão $VERSION"
+          NOTES="Dois PDFs gerados automaticamente a partir dos APKs da release $SOURCE_TAG.
+
+          1. Algorithomus-Midias-e-Imagens-APK-$VERSION.pdf: catálogo de todos os arquivos de imagem, áudio e vídeo encontrados nas edições Android e Googlebook. Cada arquivo original é incorporado como anexo integral; arquivos não são deduplicados entre edições.
+          2. Algorithomus-Historia-e-Desenvolvimento-$VERSION.pdf: explicação da experiência original e do desenvolvimento para Windows, Android e Googlebook OS.
+
+          O catálogo informa edição, caminho interno, tipo MIME, tamanho e SHA-256 de cada arquivo."
+          if gh release view "$DOCS_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$DOCS_TAG" dist/*.pdf --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$DOCS_TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create "$DOCS_TAG" dist/*.pdf \
+              --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES" --target "$TARGET_SHA"
+          fi
+          gh release view "$DOCS_TAG" --repo "$GITHUB_REPOSITORY" \
+            --json url,assets --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
+
+      - name: Save generated PDFs as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Algorithomus-PDFs-${{ steps.release.outputs.version }}
+          path: dist/*.pdf
+          if-no-files-found: error
+          retention-days: 90
