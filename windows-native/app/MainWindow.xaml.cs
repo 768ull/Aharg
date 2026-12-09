@@ -40,7 +40,6 @@ namespace Algorithomus.Windows
         private string _storageScriptId;
         private CoreWebView2Environment _webViewEnvironment;
         private HwndSource _windowSource;
-        private bool _startupNoticeAcknowledged;
         private string _activeOrigin;
         private Uri _serverUri;
         private bool _webViewReady;
@@ -82,9 +81,6 @@ namespace Algorithomus.Windows
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
             ApplyFullscreenBounds();
-            StartupNoticeOverlay.Visibility = _startupNoticeAcknowledged ? Visibility.Collapsed : Visibility.Visible;
-            if (!_startupNoticeAcknowledged)
-                StartupNoticeContinueButton.Focus();
             try
             {
                 LoadingText.Text = "Preparando os arquivos locais e o navegador integrado...";
@@ -165,38 +161,14 @@ namespace Algorithomus.Windows
             }
         }
 
-        private void StartupNotice_Continue_Click(object sender, RoutedEventArgs e)
-        {
-            if (_startupNoticeAcknowledged)
-                return;
-
-            _startupNoticeAcknowledged = true;
-            StartupNoticeOverlay.Visibility = Visibility.Collapsed;
-            if (Browser != null)
-                Browser.Focus();
-
-            if (Browser != null && Browser.CoreWebView2 != null)
-            {
-                try
-                {
-                    _ = Browser.ExecuteScriptAsync(
-                        "try { if (window.__algorithomusAcknowledgeIntro) window.__algorithomusAcknowledgeIntro(); } catch (e) {}");
-                }
-                catch { }
-                _ = RefreshConnectionAsync(false);
-            }
-        }
-
         private void Browser_PreviewTouchDown(object sender, TouchEventArgs e)
         {
-            if (_startupNoticeAcknowledged)
-                Browser.Focus();
+            Browser.Focus();
         }
 
         private void Browser_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
-            if (_startupNoticeAcknowledged)
-                Browser.Focus();
+            Browser.Focus();
         }
 
         private void SystemEvents_DisplaySettingsChanged(object sender, EventArgs e)
@@ -283,13 +255,6 @@ namespace Algorithomus.Windows
 
         private void Browser_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (!_startupNoticeAcknowledged && (e.Key == Key.Enter || e.Key == Key.Space))
-            {
-                e.Handled = true;
-                StartupNotice_Continue_Click(this, new RoutedEventArgs());
-                return;
-            }
-
             if (e.Key == Key.VolumeUp || e.Key == Key.VolumeDown)
             {
                 e.Handled = true;
@@ -358,7 +323,7 @@ namespace Algorithomus.Windows
 
         private async Task RefreshConnectionAsync(bool forceNavigation)
         {
-            if (!_webViewReady || _isClosing || !_startupNoticeAcknowledged)
+            if (!_webViewReady || _isClosing)
                 return;
 
             await _refreshLock.WaitAsync();
@@ -371,7 +336,10 @@ namespace Algorithomus.Windows
                 if (serverAvailable)
                 {
                     StatusText.Text = "Servidor conectado";
-                    if (forceNavigation || _isLocalMode)
+                    // Keep the packaged game stable: do not reload from local to
+                    // online automatically after the original in-game warning.
+                    // F5 explicitly switches to the online server when available.
+                    if (forceNavigation)
                     {
                         _isLocalMode = false;
                         LoadingText.Text = "Conectando ao servidor Algorithomus...";
@@ -399,7 +367,6 @@ namespace Algorithomus.Windows
 
             _isLocalMode = true;
             LoadingText.Text = "Abrindo a versão local incluída no instalador...";
-            LoadingOverlay.Visibility = Visibility.Visible;
             await NavigateWithStorageAsync(LocalIndexUrl);
         }
 
@@ -676,15 +643,7 @@ namespace Algorithomus.Windows
                     _activeOrigin = currentPage.GetLeftPart(UriPartial.Authority);
                 }
                 LoadingOverlay.Visibility = Visibility.Collapsed;
-                if (_startupNoticeAcknowledged)
-                {
-                    try
-                    {
-                        _ = Browser.ExecuteScriptAsync(
-                            "try { if (window.__algorithomusAcknowledgeIntro) window.__algorithomusAcknowledgeIntro(); } catch (e) {}");
-                    }
-                    catch { }
-                }
+                Browser.Focus();
                 return;
             }
 
@@ -883,13 +842,6 @@ namespace Algorithomus.Windows
 
         private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (!_startupNoticeAcknowledged && (e.Key == Key.Enter || e.Key == Key.Space))
-            {
-                e.Handled = true;
-                StartupNotice_Continue_Click(this, new RoutedEventArgs());
-                return;
-            }
-
             if (e.Key == Key.VolumeUp || e.Key == Key.VolumeDown)
             {
                 e.Handled = true;
