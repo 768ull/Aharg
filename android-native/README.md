@@ -31,5 +31,17 @@ O workflow `.github/workflows/android-native.yml` valida separadamente a políti
 
 A edição Googlebook usa o mesmo conteúdo web offline e os mesmos recursos nativos já empacotados no APK Android. Nenhum componente do Windows é executado dentro do Googlebook OS.
 
+## Capturas reais do aplicativo
+
+O workflow `.github/workflows/capture-app-screenshots.yml` usa um Android Virtual Device para abrir os APKs temporários de captura das edições Android e Googlebook OS. O capturador aceita o aviso original, espera a inicialização, registra as telas iniciais e tenta abrir cada ícone/aplicativo visível pela interface normal. Quando a tela do aplicativo tem rolagem, também salva capturas adicionais das partes seguintes.
+
+- Os resultados são arquivos PNG reais, separados em pastas `Android` e `Googlebook-OS`.
+- O ZIP também inclui um manifesto com as capturas que foram abertas e eventuais telas que não puderam ser acessadas.
+- O Android virtual é mantido offline para usar o conteúdo incluído no APK.
+- O build temporário `capture` habilita Chrome DevTools Protocol apenas durante a automação. Os builds `release` continuam com `WebView.setWebContentsDebuggingEnabled(false)`.
+- O ZIP é publicado numa release separada chamada `Capturas-Algorithomus-1.0.9`; não é criado PDF.
+
+O capturador não tenta adivinhar ou contornar padrões de bloqueio da experiência. Se a progressão normal deixar a tela inicial bloqueada, a imagem da tela de bloqueio fica registrada no manifesto.
+
 ## Testes
 O CI verifica compilação, manifestos, scripts JavaScript, assinatura e integridade dos APKs. A confirmação final de janelas redimensionáveis, teclado, trackpad e gamepad requer teste em um dispositivo Googlebook OS real ou no ambiente desktop oficial do Android Studio.
