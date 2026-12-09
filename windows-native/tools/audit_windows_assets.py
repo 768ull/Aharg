@@ -59,7 +59,7 @@ def candidate_paths(reference: str, base: Path) -> list[Path]:
     if parsed.scheme or parsed.netloc:
         return []
     raw = unquote(parsed.path)
-    if not raw or raw.startswith(("data:", "javascript:", "blob:", "mailto:", "tel:")):
+    if not raw or raw.startswith(("#", "data:", "javascript:", "blob:", "mailto:", "tel:")):
         return []
 
     normalized = raw.replace("\\", "/")
