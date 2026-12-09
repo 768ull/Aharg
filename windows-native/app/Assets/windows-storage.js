@@ -1,23 +1,14 @@
 (function () {
   "use strict";
-  var expectedOrigin = __ALG_ORIGIN_LITERAL__;
-  if (location.origin !== expectedOrigin) return;
+  var savedByOrigin = __ALG_STORAGE_LITERAL__;
+  var origin = location.origin;
+  var initialStorage = savedByOrigin && savedByOrigin[origin] ? savedByOrigin[origin] : {};
 
-  var initialStorage = {};
-  try {
-    initialStorage = JSON.parse(__ALG_STORAGE_LITERAL__) || {};
-  } catch (_) {
-    initialStorage = {};
-  }
-
-  // Restore once, in the top-level document, before the phone's own scripts
-  // initialize. App and game frames share this origin's localStorage.
+  // Restore the last native snapshot before the phone and its games initialize.
   if (window === window.top) {
     try {
       Object.keys(initialStorage).forEach(function (key) {
-        if (typeof initialStorage[key] === "string") {
-          localStorage.setItem(key, initialStorage[key]);
-        }
+        if (typeof initialStorage[key] === "string") localStorage.setItem(key, initialStorage[key]);
       });
     } catch (_) {}
   }
@@ -38,23 +29,25 @@
 
   function persistNow() {
     try {
-      if (!window.chrome || !window.chrome.webview) return;
-      window.chrome.webview.postMessage(JSON.stringify(collectStorage()));
+      if (window !== window.top || !window.chrome || !window.chrome.webview) return;
+      window.chrome.webview.postMessage(JSON.stringify({
+        type: "algorithomus-storage",
+        origin: location.origin,
+        values: collectStorage()
+      }));
     } catch (_) {}
   }
 
   function scheduleSave() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(persistNow, 200);
+    saveTimer = setTimeout(persistNow, 250);
   }
 
-  // Capture writes made by the top-level phone and by same-origin app frames.
   if (StoragePrototype && !StoragePrototype.__algorithomusPersistent) {
     try {
       var originalSetItem = StoragePrototype.setItem;
       var originalRemoveItem = StoragePrototype.removeItem;
       var originalClear = StoragePrototype.clear;
-
       StoragePrototype.setItem = function (key, value) {
         originalSetItem.call(this, key, value);
         if (this === window.localStorage) scheduleSave();
@@ -67,15 +60,10 @@
         originalClear.call(this);
         if (this === window.localStorage) scheduleSave();
       };
-      Object.defineProperty(StoragePrototype, "__algorithomusPersistent", {
-        value: true,
-        configurable: false
-      });
+      Object.defineProperty(StoragePrototype, "__algorithomusPersistent", { value: true });
     } catch (_) {}
   }
 
-  // The parent document also receives storage events emitted by same-origin
-  // game/app frames, so every change is captured even if a frame uses its own realm.
   window.addEventListener("storage", scheduleSave);
   window.addEventListener("pagehide", persistNow);
   window.addEventListener("beforeunload", persistNow);
@@ -85,7 +73,7 @@
 
   if (window === window.top) {
     window.__algorithomusPersistNow = persistNow;
-    window.setInterval(persistNow, 1500);
-    window.setTimeout(persistNow, 700);
+    window.setInterval(persistNow, 2000);
+    window.setTimeout(persistNow, 500);
   }
 })();
