@@ -110,6 +110,11 @@ namespace Algorithomus.Windows
                 _webViewEnvironment = environment;
                 await Browser.EnsureCoreWebView2Async(environment);
 
+                // Paint the WebView2 surface dark before the original game HTML is ready;
+                // this avoids the temporary white browser canvas on first launch.
+                Browser.CoreWebView2Controller.DefaultBackgroundColor =
+                    System.Drawing.Color.FromArgb(5, 7, 12);
+
                 CoreWebView2 core = Browser.CoreWebView2;
                 core.Settings.IsScriptEnabled = true;
                 core.Settings.IsZoomControlEnabled = false;
@@ -141,8 +146,8 @@ namespace Algorithomus.Windows
                 core.WebMessageReceived += Core_WebMessageReceived;
 
                 _webViewReady = true;
-                // Open the packaged local page immediately. The first-run safety notice
-                // is already visible above this WebView, so no network check can delay it.
+                // Open the game's original packaged page immediately. Its own warning dialog
+                // is the first screen; no second native dialog or network wait is inserted.
                 await NavigateToLocalCopyAsync();
                 _networkTimer.Start();
             }
