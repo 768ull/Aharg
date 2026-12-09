@@ -101,7 +101,6 @@
         <Grid Grid.Row="1" Background="#05070C">
             <wv2:WebView2 x:Name="Browser"
                            Focusable="True"
-                           IsTabStop="True"
                            PreviewTouchDown="Browser_PreviewTouchDown"
                            PreviewMouseDown="Browser_PreviewMouseDown"
                            PreviewKeyDown="Browser_PreviewKeyDown" />
