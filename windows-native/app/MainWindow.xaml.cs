@@ -531,15 +531,7 @@ namespace Algorithomus.Windows
                     UseShellExecute = true
                 });
 
-                MessageBox.Show(
-                    "O arquivo foi aberto no Bloco de Notas.\n\n" +
-                    "Deixe o endereço oficial para usar o servidor da internet. " +
-                    "Para um servidor na sua rede Wi-Fi local, substitua pelo endereço HTTP ou HTTPS do computador servidor, " +
-                    "por exemplo: http://192.168.1.20:8080/\n\n" +
-                    "Salve o arquivo e clique em Recarregar.",
-                    "Servidor do Algorithomus",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                StatusText.Text = "Configuração aberta no Bloco de Notas — salve e clique em Recarregar.";
             }
             catch (Exception ex)
             {
