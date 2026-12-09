@@ -50,7 +50,7 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check Pillow
           python android-native/tools/prepare_release_assets.py
-      - name: Validate touch-only Android input policy
+      - name: Validate Android and Googlebook input policies and adaptive manifests
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -63,22 +63,42 @@ jobs:
               "InputDevice.SOURCE_MOUSE",
               "InputDevice.SOURCE_JOYSTICK",
               "InputDevice.KEYBOARD_TYPE_NONE",
-          )
-          forbidden = (
-              "installKeyboardAndControllerSupport",
-              "mapControllerKey",
-              "sendControllerInput",
-              "activeJoystickKeys",
-              "updateJoystickKey",
+              "if (BuildConfig.GOOGLEBOOK_EDITION) return super.dispatchKeyEvent(event)",
+              "if (BuildConfig.GOOGLEBOOK_EDITION) return super.dispatchTouchEvent(event)",
+              "if (BuildConfig.GOOGLEBOOK_EDITION) return super.dispatchGenericMotionEvent(event)",
+              "injectGooglebookDesktopSupport()",
+              "onConfigurationChanged(newConfig: Configuration)",
+              "onMultiWindowModeChanged(isInMultiWindowMode: Boolean)",
           )
           missing = [item for item in required if item not in source]
-          remaining = [item for item in forbidden if item in source]
-          if missing or remaining:
-              raise SystemExit(f"Política touch-only inválida. Ausentes: {missing}; código antigo restante: {remaining}")
-          print("Política touch-only validada: teclado virtual do Android permanece disponível; entrada física externa é bloqueada.")
+          if missing:
+              raise SystemExit(f"Adaptação nativa Googlebook incompleta: {missing}")
+
+          main_manifest = Path("android-native/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+          android_manifest = Path("android-native/app/src/android/AndroidManifest.xml").read_text(encoding="utf-8")
+          googlebook_manifest = Path("android-native/app/src/googlebook/AndroidManifest.xml").read_text(encoding="utf-8")
+          if 'screenOrientation="portrait"' in main_manifest:
+              raise SystemExit("A orientação fixa não pode ficar no manifesto compartilhado.")
+          if 'screenOrientation="portrait"' not in android_manifest:
+              raise SystemExit("A edição Android deve manter o modo retrato.")
+          for item in ('android:resizeableActivity="true"', 'orientation|screenSize|smallestScreenSize|screenLayout'):
+              if item not in googlebook_manifest:
+                  raise SystemExit(f"Manifesto Googlebook sem suporte adaptável: {item}")
+
+          for name in ("googlebook-desktop.js", "googlebook-gamepad.js"):
+              path = Path("android-native/app/src/googlebook/assets") / name
+              if not path.is_file():
+                  raise SystemExit(f"Script Googlebook ausente: {path}")
+          gradle = Path("android-native/app/build.gradle.kts").read_text(encoding="utf-8")
+          for item in ('create("android")', 'create("googlebook")', 'applicationIdSuffix = ".googlebook"', 'GOOGLEBOOK_EDITION'):
+              if item not in gradle:
+                  raise SystemExit(f"Flavor Gradle ausente: {item}")
+          print("Políticas validadas: APK Android permanece touch-only/retrato; Googlebook é redimensionável e aceita periféricos.")
           PY
-      - name: Build native release APK
-        run: gradle --no-daemon --stacktrace -p android-native :app:assembleRelease
+          node --check android-native/app/src/googlebook/assets/googlebook-desktop.js
+          node --check android-native/app/src/googlebook/assets/googlebook-gamepad.js
+      - name: Build Android and Googlebook release APKs
+        run: gradle --no-daemon --stacktrace -p android-native :app:assembleAndroidRelease :app:assembleGooglebookRelease
       - name: Sign APK with V1, V2, V3 and V4
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -126,29 +146,35 @@ jobs:
           java -cp "$RUNNER_TEMP" VerifyPrivateKey "$KEYSTORE" "$ANDROID_KEY_ALIAS"
 
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
-          UNSIGNED="android-native/app/build/outputs/apk/release/app-release-unsigned.apk"
-          APK="android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.8.apk"
-          test -s "$UNSIGNED"
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks "$KEYSTORE" \
-            --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
-            --key-pass env:ANDROID_KEY_PASSWORD \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled true \
-            --v4-signing-enabled true \
-            --out "$APK" "$UNSIGNED"
-          # Verify V1 from API 23 for coverage, even though this app's minSdk is 24.
-          # V4 uses a detached .idsig file, which must be passed to the verifier explicitly.
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs --min-sdk-version 23 \
-            --v4-signature-file "$APK.idsig" "$APK" | tee "$RUNNER_TEMP/apk-verify.txt"
-          grep -q "Verified using v1 scheme (JAR signing): true" "$RUNNER_TEMP/apk-verify.txt"
-          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apk-verify.txt"
-          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/apk-verify.txt"
-          grep -q "Verified using v4 scheme (APK Signature Scheme v4): true" "$RUNNER_TEMP/apk-verify.txt"
-          test -s "$APK.idsig"
+          ANDROID_UNSIGNED="android-native/app/build/outputs/apk/android/release/app-android-release-unsigned.apk"
+          APK="android-native/app/build/outputs/apk/android/release/Algorithomus-Android-Native-1.0.8.apk"
+          GOOGLEBOOK_UNSIGNED="android-native/app/build/outputs/apk/googlebook/release/app-googlebook-release-unsigned.apk"
+          GOOGLEBOOK_APK="android-native/app/build/outputs/apk/googlebook/release/Algorithomus-Googlebook-OS-1.0.8.apk"
+          test -s "$ANDROID_UNSIGNED"
+          test -s "$GOOGLEBOOK_UNSIGNED"
+
+          for entry in "android:$ANDROID_UNSIGNED:$APK" "googlebook:$GOOGLEBOOK_UNSIGNED:$GOOGLEBOOK_APK"; do
+            IFS=: read -r edition unsigned output <<< "$entry"
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks "$KEYSTORE" \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --key-pass env:ANDROID_KEY_PASSWORD \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --v4-signing-enabled true \
+              --out "$output" "$unsigned"
+            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs --min-sdk-version 23 \
+              --v4-signature-file "$output.idsig" "$output" | tee "$RUNNER_TEMP/$edition-apk-verify.txt"
+            grep -q "Verified using v1 scheme (JAR signing): true" "$RUNNER_TEMP/$edition-apk-verify.txt"
+            grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/$edition-apk-verify.txt"
+            grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/$edition-apk-verify.txt"
+            grep -q "Verified using v4 scheme (APK Signature Scheme v4): true" "$RUNNER_TEMP/$edition-apk-verify.txt"
+            test -s "$output.idsig"
+          done
           echo "APK=$APK" >> "$GITHUB_ENV"
+          echo "GOOGLEBOOK_APK=$GOOGLEBOOK_APK" >> "$GITHUB_ENV"
       - name: Publish APK in its own Android release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -176,12 +202,35 @@ jobs:
           echo "APK release assets:"
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             --json url,assets --jq '{url: .url, assets: [.assets[].name]}'
-      - name: Save APK build outputs
+      - name: Publish Googlebook OS APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RELEASE_TAG="Googlebook-OS-APK-1.0.8"
+          RELEASE_TITLE="Algorithomus para Googlebook OS 1.0.8"
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$GOOGLEBOOK_APK" "$GOOGLEBOOK_APK.idsig" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --title "$RELEASE_TITLE"
+            RELEASE_ID="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json databaseId --jq '.databaseId')"
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F prerelease=false
+          else
+            gh release create "$RELEASE_TAG" "$GOOGLEBOOK_APK" "$GOOGLEBOOK_APK.idsig" \
+              --repo "$GITHUB_REPOSITORY" --title "$RELEASE_TITLE" \
+              --notes "Primeira edição nativa do Algorithomus para Googlebook OS, baseada no Android APK 1.0.8. Inclui janelas redimensionáveis, suporte a orientação livre, teclado físico, mouse, trackpad e controles compatíveis, com layout desktop adaptável. Preserva os recursos offline e a detecção nativa de conectividade do Android." \
+              --target "$GITHUB_SHA"
+          fi
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,assets \
+            --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
+
+      - name: Save Android and Googlebook APK build outputs
         uses: actions/upload-artifact@v4
         with:
-          name: Algorithomus-Android-Native-1.0.8
+          name: Algorithomus-Android-and-Googlebook-1.0.8
           path: |
-            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.8.apk
-            android-native/app/build/outputs/apk/release/Algorithomus-Android-Native-1.0.8.apk.idsig
+            android-native/app/build/outputs/apk/android/release/Algorithomus-Android-Native-1.0.8.apk
+            android-native/app/build/outputs/apk/android/release/Algorithomus-Android-Native-1.0.8.apk.idsig
+            android-native/app/build/outputs/apk/googlebook/release/Algorithomus-Googlebook-OS-1.0.8.apk
+            android-native/app/build/outputs/apk/googlebook/release/Algorithomus-Googlebook-OS-1.0.8.apk.idsig
           if-no-files-found: error
           retention-days: 30
