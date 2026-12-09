@@ -179,7 +179,7 @@ class MainActivity : android.app.Activity() {
                   layoutStyle.textContent = [
                     'html,body { width:100% !important; height:100% !important; min-height:100% !important; overflow:hidden !important; }',
                     '.stage { position:fixed !important; inset:0 !important; width:100vw !important; height:100dvh !important; min-height:100dvh !important; margin:0 !important; padding:10px !important; display:flex !important; align-items:center !important; justify-content:center !important; overflow:hidden !important; box-sizing:border-box !important; }',
-                    '.device { transform:scale(var(--device-scale,1)) !important; transform-origin:center center !important; rotate:0deg !important; flex:none !important; }',
+                    '.device { transform-origin:center center !important; rotate:0deg !important; flex:none !important; }',
                     '@media (orientation:landscape) { .device { rotate:90deg !important; } }',
                     '@media (orientation:portrait) { .device { rotate:0deg !important; } }'
                   ].join(' ');
