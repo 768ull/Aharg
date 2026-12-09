@@ -151,11 +151,12 @@ jobs:
             if (-not $windowsAssetsPrep.Contains($requiredAssetFeature)) { throw "A preparação Windows dos aplicativos está incompleta: $requiredAssetFeature" }
           }
           $layoutSource = Get-Content "windows-native/app/Assets/windows-layout.js" -Raw
-          foreach ($requiredLayoutFeature in @('if (window !== window.top) return;', 'algorithomus-windows-force-original-warning', '#intro-warn{z-index:2147483646!important;}', 'algorithomus:original-warning-dismissed', 'restoreOriginalWarningState', 'algorithomus.windows.originalWarningDismissed')) {
+          foreach ($requiredLayoutFeature in @('if (window !== window.top) return;', 'algorithomus-windows-force-original-warning', '#intro-warn{z-index:2147483646!important;}', 'algorithomus:original-warning-dismissed', 'restoreOriginalWarningState', 'window.__algorithomusOriginalWarningAlreadyDismissed')) {
             if (-not $layoutSource.Contains($requiredLayoutFeature)) { throw "Fluxo de abertura original incompleto: $requiredLayoutFeature" }
           }
-          if (-not $layoutSource.Contains('window.__algorithomusPersistNow(true)')) {
-            throw "A confirmação do aviso original deve ser salva antes de uma possível troca de origem."
+          if (-not $appSource.Contains('_warningAcknowledgementScriptId') -or
+              -not $appSource.Contains('window.__algorithomusOriginalWarningAlreadyDismissed = true;')) {
+            throw "A confirmação do aviso original precisa ser preservada entre trocas de origem na sessão atual."
           }
           if ($layoutSource.Contains('.intro-white,.intro-whiteout,.intro-blink,.boot-flash')) {
             throw "Os efeitos de flash originais do jogo não podem ser desativados pelo aplicativo Windows."
@@ -307,7 +308,7 @@ jobs:
           "$offlineHash  Algorithomus-Windows-Offline-Setup-1.0.14.exe" | Set-Content -Path $offlineChecksum -Encoding ascii
 
           $tag = "Windows-Setup-1.0.14"
-          $notes = "Algorithomus para Windows 1.0.14. Corrige o F5 para verificar e alternar entre conexão online e arquivos locais somente quando necessário, sem recarregar a página quando o modo atual continua válido. Preserva a confirmação do aviso original entre as trocas de origem e descarrega o salvamento automático antes da navegação. Corrige a demora para entrar na tela inicial: o WebView2 não fica mais oculto até NavigationCompleted. Ele permanece visível desde o início e recebe o fundo escuro no construtor, antes da criação do CoreWebView2, permitindo que a página original do jogo e seu aviso apareçam assim que o DOM estiver pronto. Remove a espera artificial que mantinha apenas o fundo preto durante o carregamento inicial. Mantém o aviso original vermelho, sem tela extra; mantém os efeitos de flash originais. Inclui os ajustes da versão 1.0.12: rotas diretas para index.html nos aplicativos internos, CSS de layout restrito ao documento principal, carregamento offline pelo mapeamento nativo WebView2 e reconexão automática ao servidor após queda e retorno da internet, acompanhando eventos de rede e verificando o servidor a cada cinco segundos. Mantém o salvamento automático e os instaladores compacto e offline para Windows 10/11 x64."
+          $notes = "Algorithomus para Windows 1.0.14. Corrige o F5 para verificar e alternar entre conexão online e arquivos locais somente quando necessário, sem recarregar a página quando o modo atual continua válido. Preserva a confirmação do aviso original durante a sessão ao trocar de origem e descarrega o salvamento automático antes da navegação. Corrige a demora para entrar na tela inicial: o WebView2 não fica mais oculto até NavigationCompleted. Ele permanece visível desde o início e recebe o fundo escuro no construtor, antes da criação do CoreWebView2, permitindo que a página original do jogo e seu aviso apareçam assim que o DOM estiver pronto. Remove a espera artificial que mantinha apenas o fundo preto durante o carregamento inicial. Mantém o aviso original vermelho, sem tela extra; mantém os efeitos de flash originais. Inclui os ajustes da versão 1.0.12: rotas diretas para index.html nos aplicativos internos, CSS de layout restrito ao documento principal, carregamento offline pelo mapeamento nativo WebView2 e reconexão automática ao servidor após queda e retorno da internet, acompanhando eventos de rede e verificando o servidor a cada cinco segundos. Mantém o salvamento automático e os instaladores compacto e offline para Windows 10/11 x64."
 
           gh release create $tag $compact $compactChecksum $offline $offlineChecksum --repo "$env:GITHUB_REPOSITORY" --title "Algorithomus para Windows 1.0.14" --notes $notes --prerelease --target ${{ github.sha }}
           if ($LASTEXITCODE -ne 0) { throw "Falha ao criar a Release Windows 1.0.14." }
