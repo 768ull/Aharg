@@ -52,7 +52,7 @@
                 Background="#0D1522"
                 BorderBrush="#26364A"
                 BorderThickness="0,0,0,1">
-            <DockPanel Margin="16,0" LastChildFill="True">
+            <DockPanel Margin="16,0" LastChildFill="False">
                 <StackPanel Orientation="Horizontal"
                             VerticalAlignment="Center"
                             DockPanel.Dock="Left">
