@@ -678,7 +678,7 @@ namespace Algorithomus.Windows
                     content,
                     200,
                     "OK",
-                    "Content-Type: " + mimeType + "\\r\\nCache-Control: no-cache\\r\\n");
+                    "Content-Type: " + mimeType + "\r\nCache-Control: no-cache\r\n");
             }
             catch (Exception ex)
             {
@@ -703,8 +703,7 @@ namespace Algorithomus.Windows
             string root = Path.GetFullPath(_localRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (exact.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(exact))
                 return exact;
-
-            string[] parts = relative.Replace('\\\\', '/').Split('/');
+            string[] parts = relative.Replace('\\', '/').Split('/');
             string[] rootFolders = { "assets", "apps", "css", "js" };
             for (int i = 0; i < parts.Length; i++)
             {
