@@ -5,10 +5,12 @@
         Title="Algorithomus"
         Width="1280"
         Height="900"
-        MinWidth="900"
-        MinHeight="600"
-        WindowState="Maximized"
-        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        WindowState="Normal"
+        WindowStartupLocation="Manual"
+        ShowInTaskbar="False"
+        Topmost="True"
         Background="{StaticResource WindowBackgroundBrush}"
         Foreground="#F2F5FA"
         Loaded="Window_Loaded"
@@ -30,7 +32,19 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right">
                     <TextBlock x:Name="StatusText" Text="Iniciando..." Foreground="#A9B5C7" FontSize="11" VerticalAlignment="Center" Margin="0,0,14,0" />
                     <Button Content="Recarregar" Click="Reload_Click" Padding="14,5" Margin="0,0,8,0" />
-                    <Button Content="Servidor local" Click="ConfigureServer_Click" Padding="14,5" />
+                    <Button Content="Servidor local" Click="ConfigureServer_Click" Padding="14,5" Margin="0,0,12,0" />
+                    <Button Content="×"
+                            Click="Exit_Click"
+                            Width="36"
+                            Height="32"
+                            Padding="0"
+                            FontSize="22"
+                            FontWeight="Bold"
+                            Foreground="White"
+                            Background="#B3261E"
+                            BorderThickness="0"
+                            ToolTip="Sair do Algorithomus"
+                            Cursor="Hand" />
                 </StackPanel>
             </DockPanel>
         </Border>
