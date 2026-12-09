@@ -34,11 +34,20 @@ android {
 
     buildTypes {
         release {
+            buildConfigField("boolean", "SCREENSHOT_CAPTURE_MODE", "false")
             // Shrink unreachable Android/library code and unused Android resources.
             // Web media, HTML, CSS, JavaScript and offline files remain untouched.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+        create("capture") {
+            initWith(getByName("release"))
+            versionNameSuffix = "-capture"
+            isMinifyEnabled = false
+            isShrinkResources = false
+            buildConfigField("boolean", "SCREENSHOT_CAPTURE_MODE", "true")
+            matchingFallbacks += listOf("release")
         }
     }
 
