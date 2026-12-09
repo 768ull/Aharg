@@ -154,6 +154,17 @@ namespace Algorithomus.Windows
                 ApplyFullscreenBounds();
         }
 
+        private void Window_Deactivated(object sender, EventArgs e)
+        {
+            if (_isClosing)
+                return;
+
+            // Let the Windows shell draw Start, the taskbar, pinned apps and
+            // other system surfaces above the game while the app is inactive.
+            // Window_Activated restores fullscreen/topmost when the user returns.
+            Topmost = false;
+        }
+
         private Uri ReadConfiguredServerUri()
         {
             string value = DefaultServerUrl;
