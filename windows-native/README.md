@@ -28,13 +28,13 @@ As setas são deixadas para os próprios jogos e aplicativos quando eles estão 
 
 ## Salvamento automático
 
-O Windows mantém uma cópia de segurança do localStorage usado pelo simulador. As alterações são copiadas automaticamente para:
+O Windows mantém uma cópia de segurança por origem do localStorage e do sessionStorage usados pelo simulador e pelos jogos incorporados. As alterações são copiadas automaticamente para:
 
     %LOCALAPPDATA%\Algorithomus\PersistentStorage\browser-storage.json
 
-A cópia é atualizada após alterações e também periodicamente. Na próxima abertura, os dados são restaurados antes de os scripts do telefone carregarem. O mesmo arquivo é usado na versão online e na versão offline, evitando que a troca de conexão crie dois salvamentos separados.
+A cópia é atualizada após alterações e também periodicamente, inclusive em quadros de jogos incorporados que usam uma origem diferente. Na próxima abertura, os dados de cada origem são restaurados antes de os scripts daquela página carregarem. O mesmo arquivo reúne a versão online e a versão offline, evitando que a troca de conexão crie dois salvamentos separados. Salvamentos antigos também são migrados para o novo formato.
 
-Os jogos Snake e Tetris já gravam seus recordes automaticamente no armazenamento do navegador; o backup do Windows mantém esses dados entre as sessões do aplicativo. Não há botão manual de salvar na barra do Windows.
+Os jogos Snake e Tetris já gravam seus recordes automaticamente no armazenamento do navegador; o backup do Windows mantém esses dados entre as sessões do aplicativo. A barra do Windows não tem botão de salvamento manual; controles identificados exatamente como ações de salvar jogo/progresso são ocultados porque o salvamento é automático.
 
 O perfil original do WebView2 também é mantido em:
 
