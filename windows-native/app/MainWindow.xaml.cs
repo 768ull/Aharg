@@ -58,10 +58,10 @@ namespace Algorithomus.Windows
         {
             InitializeComponent();
 
-            // Configure the dark surface before WebView2 initializes. Keep the
-            // empty browser hidden until the first local page has completed.
+            // Keep WebView2 visible while its first document loads. Configure the
+            // dark surface before CoreWebView2 initialization to avoid white flashes
+            // without making the user wait for NavigationCompleted.
             Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(5, 7, 12);
-            Browser.Visibility = Visibility.Hidden;
 
             _httpClient.Timeout = TimeSpan.FromSeconds(4);
             _networkTimer.Interval = TimeSpan.FromSeconds(5);
@@ -700,7 +700,7 @@ namespace Algorithomus.Windows
                 }
 
                 LoadingOverlay.Visibility = Visibility.Collapsed;
-                // Reveal the browser only after the first document is ready.
+                // The browser has been visible since launch; restore focus after navigation.
                 Browser.Visibility = Visibility.Visible;
                 Browser.Focus();
                 return;
