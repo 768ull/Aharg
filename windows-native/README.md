@@ -19,7 +19,7 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 - Cabeçalho, status e botão X do aplicativo Windows usam contraste reforçado para permanecerem legíveis.
 - Entrada por toque no telefone virtual e redimensionamento automático quando a tela do notebook/tablet muda de orientação ou resolução no Windows 10/11.
 - Ícone oficial gerado a partir da arte-mestre do projeto.
-- A cópia local abre imediatamente para preservar o aviso original. Quando o usuário já confirmou esse aviso e uma queda de internet é detectada, o Windows alterna para os arquivos locais e volta automaticamente ao servidor quando a conexão retorna. A confirmação do aviso fica preservada durante a sessão, inclusive nas trocas entre os dois modos.
+- A cópia local abre imediatamente para preservar o aviso original. Quando o usuário já confirmou esse aviso e uma queda de internet é detectada, o Windows alterna para os arquivos locais e volta automaticamente ao servidor quando a conexão retorna. A confirmação do aviso fica preservada durante a sessão, inclusive nas trocas entre os dois modos. O vídeo e o iframe decorativo da página original ficam ocultos até todas as folhas CSS carregarem; isso impede que o WebView2 mostre seus quadros padrão sem estilo antes do aviso original.
 - Salvamento automático dos dados do navegador em disco, com restauração na próxima abertura e compartilhamento da cópia de salvamento entre os modos online e offline.
 
 ## Teclas do computador
@@ -28,7 +28,7 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 - **Seta para baixo:** abre a área de notificações e controles rápidos do telefone, somente na tela inicial.
 - **Esc:** fecha o Algorithomus.
 - **Alt+F4:** fecha o Algorithomus.
-- **F5:** verifica a conexão e alterna entre servidor e arquivos locais somente quando necessário. Se o modo atual já estiver correto, não recarrega o jogo.
+- **F5:** faz uma verificação nativa de conexão sem recarregar o jogo quando a origem atual continua válida. Se o aplicativo já está usando a cópia local e a internet está disponível, mantém a sessão local; se não houver internet, mostra claramente que o jogo está funcionando offline. A troca para o servidor acontece quando uma queda real é recuperada ou quando o endereço configurado é alterado.
 - **Ctrl+Shift+S:** abre a configuração do servidor no Bloco de Notas.
 
 As setas são deixadas para os próprios jogos e aplicativos quando eles estão abertos, para não atrapalhar a jogabilidade.
@@ -51,7 +51,7 @@ Os arquivos de salvamento não são removidos durante a atualização ou desinst
 
 ## Como funciona a conexão
 
-Ao iniciar, o aplicativo abre imediatamente a cópia local incluída no instalador, sem esperar uma verificação de internet. Assim o aviso original aparece sem atraso. Depois que o aviso for confirmado, o aplicativo acompanha a disponibilidade da rede e as mudanças de endereço do Windows, além de verificar o servidor HTTPS a cada 5 segundos. Se a internet cair, ele retorna à cópia offline; quando o servidor voltar a responder, reconecta automaticamente. A detecção também cobre o caso em que o Wi-Fi continua conectado, mas perde o acesso validado à internet. Pressione **F5** para verificar a conexão: se o servidor já estiver ativo no modo atual, o jogo não será recarregado; se o modo precisar mudar, o aplicativo fará a troca e manterá a confirmação do aviso original.
+Ao iniciar, o aplicativo abre imediatamente a cópia local incluída no instalador, sem esperar uma verificação de internet. Assim o aviso original aparece sem atraso. Depois que o aviso for confirmado, o aplicativo acompanha a disponibilidade da rede e as mudanças de endereço do Windows, além de verificar o servidor HTTPS a cada 5 segundos. Se a internet cair enquanto o servidor remoto está aberto, ele retorna à cópia offline; quando o servidor voltar a responder, reconecta automaticamente. A detecção também cobre o caso em que o Wi-Fi continua conectado, mas perde o acesso validado à internet. **F5 é uma verificação, não um comando de reiniciar:** quando a cópia local já está em uso e o servidor responde, o aplicativo preserva a tela e a sessão atuais e informa que a internet está disponível. Sem internet, informa que o jogo continua funcionando pelos arquivos locais. A troca de origem só ocorre após uma queda real recuperada ou quando o endereço de servidor foi alterado.
 
 A rede Wi-Fi, sozinha, não é um servidor de jogo. Para usar um servidor dentro da rede local, é necessário que exista um servidor HTTP ou HTTPS ativo e acessível no computador ou dispositivo que o hospeda.
 
@@ -67,7 +67,7 @@ Salve o endereço e pressione F5. Para voltar ao servidor oficial, deixe:
 
     https://algorithomus.com.br/
 
-Sem servidor local ou internet, o aplicativo usa os arquivos offline incluídos.
+Sem servidor local ou internet, o aplicativo usa os arquivos offline incluídos. O cabeçalho integrado e o indicador no próprio jogo distinguem “internet disponível — cópia local ativa” de “sem internet — jogo funcionando offline”.
 
 ## Instaladores do Windows
 
