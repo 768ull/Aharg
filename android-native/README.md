@@ -1,6 +1,6 @@
 # Algorithomus — Android nativo e Googlebook OS
 
-Projeto Android nativo baseado na versão **1.0.9**, com duas edições independentes geradas pelo mesmo projeto Gradle e publicadas juntas na mesma página de lançamento.
+Projeto Android nativo baseado na versão **1.0.10**, com duas edições independentes geradas pelo mesmo projeto Gradle e publicadas juntas na mesma página de lançamento.
 
 ## Edição Android
 - Mantém o identificador de pacote original `br.com.algorithomus.android`.
@@ -27,9 +27,13 @@ python android-native/tools/prepare_release_assets.py
 gradle --no-daemon --stacktrace -p android-native :app:assembleAndroidRelease :app:assembleGooglebookRelease
 ```
 
-O workflow `.github/workflows/android-native.yml` valida separadamente a política de entrada e o modo de tela cheia das duas edições, compila ambos os APKs e os assina com V1/V2/V3/V4. Os dois arquivos — **Algorithomus-Android-Native-1.0.9.apk** e **Algorithomus-Googlebook-OS-1.0.9.apk** — são publicados juntos na mesma página **Android-Googlebook-1.0.9**, com downloads separados. O APK de telefone mantém retrato e touch-only; o APK Googlebook usa tela cheia, orientação livre e controles físicos.
+O workflow `.github/workflows/android-native.yml` valida separadamente a política de entrada e o modo de tela cheia das duas edições, compila ambos os APKs e os assina com V1/V2/V3/V4. Os dois arquivos — **Algorithomus-Android-Native-1.0.10.apk** e **Algorithomus-Googlebook-OS-1.0.10.apk** — são publicados juntos na mesma página **Android-Googlebook-1.0.10**, com downloads separados. O APK de telefone mantém retrato e touch-only; o APK Googlebook usa tela cheia, orientação livre e controles físicos.
 
 A edição Googlebook usa o mesmo conteúdo web offline e os mesmos recursos nativos já empacotados no APK Android. Nenhum componente do Windows é executado dentro do Googlebook OS.
+
+## Estabilidade da inicialização offline
+
+A página principal mantém os elementos de vídeo e animação decorativa ocultos até que todas as folhas de estilo do aplicativo sejam carregadas. Isso evita que o WebView mostre os elementos HTML em seu tamanho padrão durante a primeira renderização. Se um CSS ou JavaScript essencial da cópia local falhar, a atividade tenta recarregar a página local uma única vez sem usar o cache; a tentativa é compartilhada pelas edições Android e Googlebook.
 
 ## Capturas reais do aplicativo
 
@@ -39,7 +43,7 @@ O workflow `.github/workflows/capture-app-screenshots.yml` usa um Android Virtua
 - O ZIP também inclui um manifesto com as capturas que foram abertas e eventuais telas que não puderam ser acessadas.
 - O Android virtual é mantido offline para usar o conteúdo incluído no APK.
 - O build temporário `capture` habilita Chrome DevTools Protocol apenas durante a automação. Os builds `release` continuam com `WebView.setWebContentsDebuggingEnabled(false)`.
-- O ZIP é publicado numa release separada chamada `Capturas-Algorithomus-1.0.9`; não é criado PDF.
+- O ZIP é publicado numa release separada chamada `Capturas-Algorithomus-1.0.10`; não é criado PDF.
 
 O capturador não tenta adivinhar ou contornar padrões de bloqueio da experiência. Se a progressão normal deixar a tela inicial bloqueada, a imagem da tela de bloqueio fica registrada no manifesto.
 
