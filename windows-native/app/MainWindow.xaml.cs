@@ -48,6 +48,8 @@ namespace Algorithomus.Windows
         private bool _originalWarningAcknowledged;
         private bool _isNavigatingToServer;
         private bool _isClosing;
+        private DateTime _lastManualRefreshUtc = DateTime.MinValue;
+        private bool? _lastServerAvailable;
         private bool _allowClose;
         private bool _closeInProgress;
         private string LocalIndexUrl
@@ -118,6 +120,11 @@ namespace Algorithomus.Windows
                 CoreWebView2Environment environment =
                     await CoreWebView2Environment.CreateAsync(null, userDataFolder);
                 await Browser.EnsureCoreWebView2Async(environment);
+
+                // F5 is handled once by WebView2's native accelerator event.
+                // The DOM no longer sends a second reload message, avoiding a
+                // double probe/navigation when focus is inside the embedded page.
+                Browser.AcceleratorKeyPressed += Browser_AcceleratorKeyPressed;
 
                 CoreWebView2 core = Browser.CoreWebView2;
                 core.Settings.IsScriptEnabled = true;
@@ -314,6 +321,15 @@ namespace Algorithomus.Windows
             return uri;
         }
 
+        private static string NormalizeServerHost(string host)
+        {
+            if (String.IsNullOrWhiteSpace(host))
+                return String.Empty;
+            return host.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
+                ? host.Substring(4)
+                : host;
+        }
+
         private async Task<bool> IsServerReachableAsync()
         {
             try
@@ -330,6 +346,19 @@ namespace Algorithomus.Windows
                         request,
                         HttpCompletionOption.ResponseHeadersRead))
                     {
+                        Uri finalUri = response.RequestMessage != null
+                            ? response.RequestMessage.RequestUri
+                            : _serverUri;
+                        if (finalUri == null ||
+                            !String.Equals(
+                                NormalizeServerHost(finalUri.Host),
+                                NormalizeServerHost(_serverUri.Host),
+                                StringComparison.OrdinalIgnoreCase))
+                            return false;
+
+                        // 4xx still proves that the configured server responded.
+                        // A redirect to a captive portal or another unrelated host
+                        // must not be mistaken for internet access to Algorithomus.
                         return (int)response.StatusCode < 500;
                     }
                 }
@@ -340,15 +369,56 @@ namespace Algorithomus.Windows
             }
         }
 
+        private void UpdateConnectionStatus(bool serverAvailable)
+        {
+            string mode = _isLocalMode ? "offline-local" : "online-server";
+            if (serverAvailable)
+            {
+                StatusText.Text = _isLocalMode
+                    ? "Internet disponível — cópia local ativa"
+                    : "Internet conectada — servidor online";
+            }
+            else
+            {
+                StatusText.Text = _isLocalMode
+                    ? "Sem internet — jogo funcionando offline"
+                    : "Sem internet — mudando para modo offline";
+            }
+
+            // Expose the real host connectivity to the current web document as
+            // a stable state plus an event. The simulated phone's own Wi-Fi state
+            // remains separate from the PC's internet connection.
+            try
+            {
+                if (!_webViewReady || Browser == null || Browser.CoreWebView2 == null)
+                    return;
+
+                Dictionary<string, object> state = new Dictionary<string, object>
+                {
+                    { "serverAvailable", serverAvailable },
+                    { "localMode", _isLocalMode },
+                    { "mode", mode },
+                    { "checkedUtc", DateTime.UtcNow.ToString("o") }
+                };
+                string json = _json.Serialize(state);
+                string script =
+                    "(function(state){" +
+                    "window.__algorithomusHostConnectivity=state;" +
+                    "try{window.dispatchEvent(new CustomEvent('algorithomus:host-connectivity-change',{detail:state}));}catch(e){}" +
+                    "})(" + json + ");";
+                _ = Browser.ExecuteScriptAsync(script);
+            }
+            catch { }
+        }
+
         private async Task RefreshConnectionAsync(bool userInitiated, bool serverAddressChanged = false)
         {
             if (!_webViewReady || _isClosing)
                 return;
 
-            // Network events can arrive in bursts. Skip overlapping probes rather
-            // than queueing several delayed navigations behind one another.
-            if (!await _refreshLock.WaitAsync(0))
-                return;
+            // A manual F5 must never be silently discarded because the periodic
+            // five-second probe happens to be running at the same time.
+            await _refreshLock.WaitAsync();
 
             try
             {
@@ -356,9 +426,14 @@ namespace Algorithomus.Windows
                 if (_isClosing || !_webViewReady)
                     return;
 
+                _lastServerAvailable = serverAvailable;
+                UpdateConnectionStatus(serverAvailable);
+
                 if (serverAvailable)
                 {
-                    StatusText.Text = "Servidor conectado";
+                    // F5 is a connectivity check, not a forced switch to the
+                    // remote copy. Keep the current local session running when
+                    // the server was already reachable and no outage occurred.
 
                     // Do not replace the first local page while the original warning
                     // is still awaiting the user's confirmation. After an actual
@@ -372,7 +447,7 @@ namespace Algorithomus.Windows
                     bool shouldConnectToServer =
                         _isLocalMode &&
                         _originalWarningAcknowledged &&
-                        (userInitiated || reconnectAfterOutage);
+                        (reconnectAfterOutage || serverAddressChanged);
                     bool shouldApplyChangedServer =
                         !_isLocalMode && serverAddressChanged;
 
@@ -381,6 +456,7 @@ namespace Algorithomus.Windows
                         _isNavigatingToServer = true;
                         _isLocalMode = false;
                         LoadingText.Text = "Conectando ao servidor Algorithomus...";
+                        StatusText.Text = "Internet voltou — conectando ao servidor...";
                         LoadingOverlay.Visibility = Visibility.Visible;
                         try
                         {
@@ -398,7 +474,7 @@ namespace Algorithomus.Windows
                 {
                     _networkReconnectPending = true;
                     _isNavigatingToServer = false;
-                    StatusText.Text = "Modo offline — arquivos locais";
+                    UpdateConnectionStatus(false);
                     if (!_isLocalMode)
                         await NavigateToLocalCopyAsync();
                 }
@@ -656,12 +732,6 @@ namespace Algorithomus.Windows
                 return;
             }
 
-            if (message == "algorithomus:reload")
-            {
-                Dispatcher.BeginInvoke(new Action(() => Reload_Click(this, new RoutedEventArgs())));
-                return;
-            }
-
             if (message == "algorithomus:original-warning-dismissed")
             {
                 _originalWarningAcknowledged = true;
@@ -736,6 +806,10 @@ namespace Algorithomus.Windows
                 }
 
                 LoadingOverlay.Visibility = Visibility.Collapsed;
+                // Refresh the visible status after navigation so it describes the
+                // final active source, not the source that was used before switching.
+                if (_lastServerAvailable.HasValue)
+                    UpdateConnectionStatus(_lastServerAvailable.Value);
                 // The browser has been visible since launch; restore focus after navigation.
                 Browser.Visibility = Visibility.Visible;
                 Browser.Focus();
@@ -903,6 +977,49 @@ namespace Algorithomus.Windows
             _ = FlushAndCloseAsync();
         }
 
+        private void Browser_AcceleratorKeyPressed(
+            object sender,
+            CoreWebView2AcceleratorKeyPressedEventArgs e)
+        {
+            if (e.KeyEventKind != CoreWebView2KeyEventKind.KeyDown || e.VirtualKey != 0x74)
+                return;
+
+            // Suppress WebView2's built-in F5 page reload and route the key once
+            // through the native connectivity check instead.
+            e.Handled = true;
+            QueueManualConnectionRefresh();
+        }
+
+        private void QueueManualConnectionRefresh()
+        {
+            DateTime now = DateTime.UtcNow;
+            if (now - _lastManualRefreshUtc < TimeSpan.FromMilliseconds(650))
+                return;
+
+            _lastManualRefreshUtc = now;
+            if (_isClosing || !_webViewReady)
+                return;
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _ = RefreshConnectionFromKeyboardAsync();
+            }));
+        }
+
+        private async Task RefreshConnectionFromKeyboardAsync()
+        {
+            try
+            {
+                await RefreshConnectionFromUserAsync();
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "Não foi possível verificar a conexão";
+                MessageBox.Show(ex.Message, "Algorithomus",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
         private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.VolumeUp || e.Key == Key.VolumeDown)
@@ -936,15 +1053,7 @@ namespace Algorithomus.Windows
             if (e.Key == Key.F5)
             {
                 e.Handled = true;
-                try
-                {
-                    await RefreshConnectionFromUserAsync();
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(ex.Message, "Algorithomus",
-                        MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
+                QueueManualConnectionRefresh();
             }
         }
 
@@ -959,6 +1068,8 @@ namespace Algorithomus.Windows
 
             _isClosing = true;
             _networkTimer.Stop();
+            if (Browser != null)
+                Browser.AcceleratorKeyPressed -= Browser_AcceleratorKeyPressed;
             NetworkChange.NetworkAvailabilityChanged -= NetworkAvailabilityChanged;
             NetworkChange.NetworkAddressChanged -= NetworkAddressChanged;
             try { SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged; }
