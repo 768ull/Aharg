@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -52,6 +53,10 @@ namespace Algorithomus.Windows
         private bool? _lastServerAvailable;
         private bool _allowClose;
         private bool _closeInProgress;
+        private bool _isFullscreen = true;
+        private bool _changingDisplayMode;
+        private Rect _lastWindowedBounds = Rect.Empty;
+        private DateTime _lastDisplayModeToggleUtc = DateTime.MinValue;
         private string LocalIndexUrl
         {
             get { return "https://" + LocalHostName + "/index.html"; }
@@ -79,6 +84,7 @@ namespace Algorithomus.Windows
         {
             // The app covers the taskbar, but never hides or disables Windows Shell.
             // This lets the Windows key open Start normally over the game.
+            _isFullscreen = true;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             WindowState = WindowState.Normal;
@@ -88,6 +94,194 @@ namespace Algorithomus.Windows
             Top = SystemParameters.VirtualScreenTop;
             Width = SystemParameters.PrimaryScreenWidth;
             Height = SystemParameters.PrimaryScreenHeight;
+            UpdateDisplayModeUi();
+        }
+
+        private Rect GetDefaultWindowedBounds()
+        {
+            Rect workArea = SystemParameters.WorkArea;
+            if (workArea.IsEmpty || workArea.Width < 100 || workArea.Height < 100)
+                workArea = new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+
+            double width = Math.Min(workArea.Width, Math.Max(640, Math.Min(1280, workArea.Width * 0.88)));
+            double height = Math.Min(workArea.Height, Math.Max(480, Math.Min(860, workArea.Height * 0.86)));
+            return new Rect(
+                workArea.Left + (workArea.Width - width) / 2,
+                workArea.Top + (workArea.Height - height) / 2,
+                width,
+                height);
+        }
+
+        private Rect ClampWindowedBounds(Rect bounds)
+        {
+            Rect workArea = SystemParameters.WorkArea;
+            if (workArea.IsEmpty || workArea.Width < 100 || workArea.Height < 100)
+                workArea = new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+
+            double width = Math.Min(workArea.Width, Math.Max(Math.Min(640, workArea.Width), bounds.Width));
+            double height = Math.Min(workArea.Height, Math.Max(Math.Min(480, workArea.Height), bounds.Height));
+            double left = Math.Max(workArea.Left, Math.Min(bounds.Left, workArea.Right - width));
+            double top = Math.Max(workArea.Top, Math.Min(bounds.Top, workArea.Bottom - height));
+            return new Rect(left, top, width, height);
+        }
+
+        private void RememberWindowedBounds()
+        {
+            if (_isFullscreen || _changingDisplayMode || WindowState != WindowState.Normal ||
+                ActualWidth < 200 || ActualHeight < 160 ||
+                Double.IsNaN(Left) || Double.IsNaN(Top))
+                return;
+
+            _lastWindowedBounds = ClampWindowedBounds(new Rect(Left, Top, ActualWidth, ActualHeight));
+        }
+
+        private void UpdateDisplayModeUi()
+        {
+            if (ExitButton != null)
+                ExitButton.Visibility = _isFullscreen ? Visibility.Visible : Visibility.Collapsed;
+
+            if (DisplayModeButton != null)
+            {
+                DisplayModeButton.Content = "Exibição ▾";
+                DisplayModeButton.ToolTip = _isFullscreen
+                    ? "Abrir em janela — F11"
+                    : "Voltar para tela cheia — F11";
+            }
+        }
+
+        private void NotifyGameViewportChanged()
+        {
+            if (Browser != null)
+                Browser.InvalidateVisual();
+
+            if (_webViewReady && Browser != null && Browser.CoreWebView2 != null)
+            {
+                try
+                {
+                    _ = Browser.ExecuteScriptAsync(
+                        "try { window.dispatchEvent(new Event('resize')); if (window.visualViewport) window.visualViewport.dispatchEvent(new Event('resize')); } catch (e) {}");
+                }
+                catch { }
+            }
+        }
+
+        private void EnterWindowedMode()
+        {
+            if (_isClosing || !_isFullscreen)
+                return;
+
+            _changingDisplayMode = true;
+            try
+            {
+                _isFullscreen = false;
+                Topmost = false;
+                ShowInTaskbar = true;
+                WindowStyle = WindowStyle.SingleBorderWindow;
+                ResizeMode = ResizeMode.CanResize;
+                WindowState = WindowState.Normal;
+
+                Rect bounds = _lastWindowedBounds.IsEmpty
+                    ? GetDefaultWindowedBounds()
+                    : ClampWindowedBounds(_lastWindowedBounds);
+
+                Left = bounds.Left;
+                Top = bounds.Top;
+                Width = bounds.Width;
+                Height = bounds.Height;
+                _lastWindowedBounds = bounds;
+                UpdateDisplayModeUi();
+            }
+            finally
+            {
+                _changingDisplayMode = false;
+            }
+
+            NotifyGameViewportChanged();
+            Browser.Focus();
+        }
+
+        private void EnterFullscreenMode()
+        {
+            if (_isClosing || _isFullscreen)
+                return;
+
+            RememberWindowedBounds();
+            _changingDisplayMode = true;
+            try
+            {
+                ApplyFullscreenBounds();
+            }
+            finally
+            {
+                _changingDisplayMode = false;
+            }
+
+            NotifyGameViewportChanged();
+            Browser.Focus();
+        }
+
+        private void ToggleWindowMode()
+        {
+            DateTime now = DateTime.UtcNow;
+            if (now - _lastDisplayModeToggleUtc < TimeSpan.FromMilliseconds(500))
+                return;
+
+            _lastDisplayModeToggleUtc = now;
+            if (_isFullscreen)
+                EnterWindowedMode();
+            else
+                EnterFullscreenMode();
+        }
+
+        private void DisplayModeButton_Click(object sender, RoutedEventArgs e)
+        {
+            ContextMenu menu = DisplayModeButton.ContextMenu;
+            if (menu == null)
+                return;
+
+            menu.PlacementTarget = DisplayModeButton;
+            menu.IsOpen = true;
+        }
+
+        private void WindowedMode_Click(object sender, RoutedEventArgs e)
+        {
+            EnterWindowedMode();
+        }
+
+        private void FullscreenMode_Click(object sender, RoutedEventArgs e)
+        {
+            EnterFullscreenMode();
+        }
+
+        private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            RememberWindowedBounds();
+        }
+
+        private void Window_LocationChanged(object sender, EventArgs e)
+        {
+            RememberWindowedBounds();
+        }
+
+        private void ClampCurrentWindowToWorkArea()
+        {
+            if (_isFullscreen || WindowState != WindowState.Normal)
+                return;
+
+            Rect bounds = ClampWindowedBounds(new Rect(Left, Top, ActualWidth, ActualHeight));
+            _changingDisplayMode = true;
+            try
+            {
+                Left = bounds.Left;
+                Top = bounds.Top;
+                Width = bounds.Width;
+                Height = bounds.Height;
+                _lastWindowedBounds = bounds;
+            }
+            finally
+            {
+                _changingDisplayMode = false;
+            }
         }
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -193,20 +387,17 @@ namespace Algorithomus.Windows
             {
                 if (_isClosing)
                     return;
-                ApplyFullscreenBounds();
-                if (!IsActive)
-                    Topmost = false;
-                if (Browser != null)
-                    Browser.InvalidateVisual();
-                if (_webViewReady && Browser.CoreWebView2 != null)
+                if (_isFullscreen)
                 {
-                    try
-                    {
-                        _ = Browser.ExecuteScriptAsync(
-                            "try { window.dispatchEvent(new Event('resize')); if (window.visualViewport) window.visualViewport.dispatchEvent(new Event('resize')); } catch (e) {}");
-                    }
-                    catch { }
+                    ApplyFullscreenBounds();
+                    if (!IsActive)
+                        Topmost = false;
                 }
+                else
+                {
+                    ClampCurrentWindowToWorkArea();
+                }
+                NotifyGameViewportChanged();
             }));
         }
 
@@ -277,7 +468,9 @@ namespace Algorithomus.Windows
 
         private void Window_Activated(object sender, EventArgs e)
         {
-            if (!_isClosing)
+            // Restore borderless fullscreen only when fullscreen mode is selected.
+            // In windowed mode, activation must not steal the native title bar.
+            if (!_isClosing && _isFullscreen)
                 ApplyFullscreenBounds();
         }
 
@@ -721,6 +914,12 @@ namespace Algorithomus.Windows
                 return;
             }
 
+            if (message == "algorithomus:toggle-window-mode")
+            {
+                Dispatcher.BeginInvoke(new Action(ToggleWindowMode));
+                return;
+            }
+
             if (message == "algorithomus:configure-server")
             {
                 Dispatcher.BeginInvoke(new Action(() => ConfigureServer_Click(this, new RoutedEventArgs())));
@@ -1031,6 +1230,13 @@ namespace Algorithomus.Windows
             {
                 e.Handled = true;
                 ConfigureServer_Click(this, new RoutedEventArgs());
+                return;
+            }
+
+            if (e.Key == Key.F11)
+            {
+                e.Handled = true;
+                ToggleWindowMode();
                 return;
             }
 
