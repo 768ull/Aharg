@@ -25,7 +25,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 150
     env:
-      APP_VERSION: "1.0.15"
+      APP_VERSION: "1.0.16"
 
     steps:
       - name: Checkout repository
@@ -186,8 +186,27 @@ jobs:
           if ($layoutSource.Contains('.intro-white,.intro-whiteout,.intro-blink,.boot-flash')) {
             throw "Os efeitos de flash originais do jogo não podem ser desativados pelo aplicativo Windows."
           }
-          foreach ($required in @('WindowStyle="None"', 'ShowInTaskbar="False"', 'Topmost="True"', 'Activated="Window_Activated"', 'Deactivated="Window_Deactivated"', 'Content="×"')) {
-            if (-not $windowMarkup.Contains($required)) { throw "Configuração de tela cheia/integração com o Windows/saída ausente: $required" }
+          foreach ($required in @('WindowStyle="None"', 'ShowInTaskbar="False"', 'Topmost="True"', 'Activated="Window_Activated"', 'Deactivated="Window_Deactivated"', 'x:Name="ExitButton"', 'x:Name="DisplayModeButton"', 'ContextMenu', 'Click="WindowedMode_Click"', 'Click="FullscreenMode_Click"', 'Content="×"')) {
+            if (-not $windowMarkup.Contains($required)) { throw "Configuração de modo de exibição/tela cheia/integração com o Windows/saída ausente: $required" }
+          }
+          foreach ($requiredDisplayModeFeature in @(
+            'private void EnterWindowedMode()',
+            'private void EnterFullscreenMode()',
+            'private void ToggleWindowMode()',
+            'WindowStyle.SingleBorderWindow',
+            'ResizeMode.CanResize',
+            'ShowInTaskbar = true;',
+            'ExitButton.Visibility = _isFullscreen ? Visibility.Visible : Visibility.Collapsed',
+            'if (e.Key == Key.F11)',
+            'algorithomus:toggle-window-mode',
+            'if (!_isClosing && _isFullscreen)'
+          )) {
+            if (-not $appSource.Contains($requiredDisplayModeFeature)) {
+              throw "Alternância entre janela e tela cheia incompleta: $requiredDisplayModeFeature"
+            }
+          }
+          if (-not $desktopKeys.Contains('event.key === "F11"')) {
+            throw "O atalho F11 precisa funcionar quando o foco está dentro do WebView2."
           }
           if (-not $appSource.Contains("private void Window_Deactivated(") -or -not $appSource.Contains("Topmost = false;")) {
             throw "O aplicativo não está cedendo a prioridade para o menu Iniciar e a barra de tarefas quando perde o foco."
@@ -284,7 +303,7 @@ jobs:
       - name: Compile compact and full offline Windows installers
         shell: pwsh
         run: |
-          $env:APP_VERSION = "1.0.15"
+          $env:APP_VERSION = "1.0.16"
           $compiler = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $compiler)) {
             $found = Get-ChildItem "C:\Program Files (x86)" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -298,8 +317,8 @@ jobs:
           & $compiler "/DOfflineBuild=1" "windows-native/installer/Algorithomus.iss"
           if ($LASTEXITCODE -ne 0) { throw "A compilação do instalador offline completo falhou." }
 
-          $compact = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Setup-1.0.15.exe"
-          $offline = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Offline-Setup-1.0.15.exe"
+          $compact = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Setup-1.0.16.exe"
+          $offline = Join-Path $env:GITHUB_WORKSPACE "dist/Algorithomus-Windows-Offline-Setup-1.0.16.exe"
           if (-not (Test-Path $compact)) { throw "O instalador compacto não foi criado." }
           if (-not (Test-Path $offline)) { throw "O instalador offline completo não foi criado." }
 
@@ -322,32 +341,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $compact = "dist/Algorithomus-Windows-Setup-1.0.15.exe"
-          $compactChecksum = "dist/Algorithomus-Windows-Setup-1.0.15.sha256.txt"
-          $offline = "dist/Algorithomus-Windows-Offline-Setup-1.0.15.exe"
-          $offlineChecksum = "dist/Algorithomus-Windows-Offline-Setup-1.0.15.sha256.txt"
+          $compact = "dist/Algorithomus-Windows-Setup-1.0.16.exe"
+          $compactChecksum = "dist/Algorithomus-Windows-Setup-1.0.16.sha256.txt"
+          $offline = "dist/Algorithomus-Windows-Offline-Setup-1.0.16.exe"
+          $offlineChecksum = "dist/Algorithomus-Windows-Offline-Setup-1.0.16.sha256.txt"
 
           $compactHash = (Get-FileHash $compact -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$compactHash  Algorithomus-Windows-Setup-1.0.15.exe" | Set-Content -Path $compactChecksum -Encoding ascii
+          "$compactHash  Algorithomus-Windows-Setup-1.0.16.exe" | Set-Content -Path $compactChecksum -Encoding ascii
           $offlineHash = (Get-FileHash $offline -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$offlineHash  Algorithomus-Windows-Offline-Setup-1.0.15.exe" | Set-Content -Path $offlineChecksum -Encoding ascii
+          "$offlineHash  Algorithomus-Windows-Offline-Setup-1.0.16.exe" | Set-Content -Path $offlineChecksum -Encoding ascii
 
-          $tag = "Windows-Setup-1.0.15"
-          $notes = "Algorithomus para Windows 1.0.15. Corrige o F5 para ser tratado uma única vez pelo evento nativo de acelerador do WebView2: a primeira verificação não força a navegação da cópia local para o servidor quando a internet já estava disponível, evitando voltar à tela inicial e perder a sessão ativa. Se a conexão falhar, o cabeçalho e o indicador dentro do jogo mostram que o conteúdo está funcionando pelos arquivos offline; se o servidor já estiver acessível, mostram a conexão confirmada. Uma verificação manual aguarda a checagem em andamento em vez de ser descartada. A troca de origem ocorre somente depois de uma queda real detectada ou de mudança explícita do endereço configurado; a confirmação do aviso original e o salvamento automático são preservados. Também aplica à edição Windows a proteção da primeira renderização: o vídeo e o iframe decorativo ficam ocultos até que as folhas CSS sejam carregadas, evitando os dois quadros sem estilo acima do aviso original. Mantém o modo tela cheia, o mapeamento nativo de arquivos offline, a reconexão automática após queda e retorno da internet e os instaladores compacto e offline para Windows 10/11 x64."
+          $tag = "Windows-Setup-1.0.16"
+          $notes = "Algorithomus para Windows 1.0.16. Inclui alternância entre modo janela redimensionável e tela cheia: F11 alterna os modos e o menu Exibição permite escolher Modo janela ou Tela cheia. No modo janela, o aplicativo usa a moldura e a barra de título nativas do Windows, aparece na barra de tarefas e mantém o X nativo do Windows; o X vermelho integrado ao Algorithomus fica oculto para não duplicar o botão de fechar. Em tela cheia, a moldura do Windows desaparece e o X integrado reaparece. A janela restaura o último tamanho/posição de janela e continua respeitando a área de trabalho quando a resolução muda. Mantém as correções anteriores do F5 e do estado online/offline, a proteção de primeira renderização dos arquivos locais, o salvamento automático e os instaladores compacto e offline para Windows 10/11 x64."
 
-          gh release create $tag $compact $compactChecksum $offline $offlineChecksum --repo "$env:GITHUB_REPOSITORY" --title "Algorithomus para Windows 1.0.15" --notes $notes --prerelease --target ${{ github.sha }}
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao criar a Release Windows 1.0.15." }
+          gh release create $tag $compact $compactChecksum $offline $offlineChecksum --repo "$env:GITHUB_REPOSITORY" --title "Algorithomus para Windows 1.0.16" --notes $notes --prerelease --target ${{ github.sha }}
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao criar a Release Windows 1.0.16." }
 
           gh release view $tag --repo "$env:GITHUB_REPOSITORY" --json url,assets --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
 
       - name: Save both installers as workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Algorithomus-Windows-Installers-1.0.15
+          name: Algorithomus-Windows-Installers-1.0.16
           path: |
-            dist/Algorithomus-Windows-Setup-1.0.15.exe
-            dist/Algorithomus-Windows-Setup-1.0.15.sha256.txt
-            dist/Algorithomus-Windows-Offline-Setup-1.0.15.exe
-            dist/Algorithomus-Windows-Offline-Setup-1.0.15.sha256.txt
+            dist/Algorithomus-Windows-Setup-1.0.16.exe
+            dist/Algorithomus-Windows-Setup-1.0.16.sha256.txt
+            dist/Algorithomus-Windows-Offline-Setup-1.0.16.exe
+            dist/Algorithomus-Windows-Offline-Setup-1.0.16.sha256.txt
           if-no-files-found: error
           retention-days: 30
