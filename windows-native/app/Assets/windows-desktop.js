@@ -26,6 +26,74 @@
     return false;
   }
 
+  var hostConnectivityBadge = null;
+
+  function renderHostConnectivityStatus(state) {
+    if (!state || typeof state.serverAvailable !== "boolean") return;
+    if (!hostConnectivityBadge) {
+      hostConnectivityBadge = document.getElementById("algorithomus-host-connectivity-status");
+      if (!hostConnectivityBadge) {
+        hostConnectivityBadge = document.createElement("div");
+        hostConnectivityBadge.id = "algorithomus-host-connectivity-status";
+        hostConnectivityBadge.setAttribute("role", "status");
+        hostConnectivityBadge.setAttribute("aria-live", "polite");
+        hostConnectivityBadge.style.cssText = [
+          "position:fixed",
+          "top:12px",
+          "left:12px",
+          "z-index:2147483647",
+          "max-width:min(220px,calc(100vw - 24px))",
+          "padding:7px 10px",
+          "border-radius:9px",
+          "font:600 11px/1.35 system-ui,sans-serif",
+          "letter-spacing:.02em",
+          "color:#fff",
+          "background:rgba(12,18,28,.94)",
+          "border:1px solid rgba(255,255,255,.22)",
+          "box-shadow:0 4px 18px rgba(0,0,0,.35)",
+          "pointer-events:none",
+          "user-select:none",
+          "box-sizing:border-box"
+        ].join(";");
+        (document.body || document.documentElement).appendChild(hostConnectivityBadge);
+      }
+    }
+
+    var localMode = state.localMode === true || state.mode === "offline-local";
+    var message;
+    if (state.serverAvailable) {
+      message = localMode
+        ? "INTERNET DISPONÍVEL · CÓPIA LOCAL ATIVA"
+        : "INTERNET CONECTADA · SERVIDOR ONLINE";
+      hostConnectivityBadge.style.borderColor = "rgba(76,205,143,.65)";
+      hostConnectivityBadge.style.background = "rgba(8,43,34,.95)";
+    } else {
+      message = localMode
+        ? "SEM INTERNET · JOGO FUNCIONANDO OFFLINE"
+        : "SEM INTERNET · MUDANDO PARA OFFLINE";
+      hostConnectivityBadge.style.borderColor = "rgba(255,177,82,.75)";
+      hostConnectivityBadge.style.background = "rgba(65,37,10,.96)";
+    }
+    hostConnectivityBadge.textContent = message;
+    hostConnectivityBadge.hidden = false;
+  }
+
+  window.addEventListener("algorithomus:host-connectivity-change", function (event) {
+    renderHostConnectivityStatus(event && event.detail);
+  });
+
+  function restoreHostConnectivityStatus() {
+    if (window.__algorithomusHostConnectivity) {
+      renderHostConnectivityStatus(window.__algorithomusHostConnectivity);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", restoreHostConnectivityStatus, { once: true });
+  } else {
+    restoreHostConnectivityStatus();
+  }
+
   function isVisible(element) {
     if (!element || !document.documentElement.contains(element)) return false;
     var style = window.getComputedStyle(element);
@@ -247,13 +315,6 @@
       event.preventDefault();
       event.stopImmediatePropagation();
       sendHostMessage("algorithomus:configure-server");
-      return;
-    }
-
-    if (event.key === "F5") {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      sendHostMessage("algorithomus:reload");
       return;
     }
 
