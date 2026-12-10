@@ -110,7 +110,16 @@ jobs:
                   raise SystemExit(f"Flavor/build type Gradle ausente: {item}")
           if "BuildConfig.SCREENSHOT_CAPTURE_MODE" not in source:
               raise SystemExit("MainActivity não limita DevTools ao build temporário de captura.")
-          print("Políticas validadas: APK Android permanece touch-only/retrato; Googlebook aceita periféricos; DevTools só existe no build temporário de captura.")
+          for item in ("isCriticalLocalAsset(request.url)", "retryLocalPageAfterAssetFailure()",
+                       "WebSettings.LOAD_NO_CACHE", "localAssetRetryUsed"):
+              if item not in source:
+                  raise SystemExit(f"Recuperação de recurso offline ausente: {item}")
+          html = Path("android-native/app/src/main/assets/www/index.html").read_text(encoding="utf-8")
+          for item in ("algorithomus-css-pending", "#diaryRabiscosOverlay", "#diaryDaySixBackground",
+                       "stylesheets.every", "root.classList.remove('algorithomus-css-pending')"):
+              if item not in html:
+                  raise SystemExit(f"Proteção contra estilos incompletos ausente: {item}")
+          print("Políticas validadas: entrada Android/Googlebook, tela cheia, depuração isolada, proteção de primeira renderização e uma tentativa de recuperação de CSS/JS offline.")
           PY
           node --check android-native/app/src/googlebook/assets/googlebook-desktop.js
           node --check android-native/app/src/googlebook/assets/googlebook-gamepad.js
@@ -164,13 +173,13 @@ jobs:
 
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           ANDROID_UNSIGNED="android-native/app/build/outputs/apk/android/release/app-android-release-unsigned.apk"
-          APK="android-native/app/build/outputs/apk/android/release/Algorithomus-Android-Native-1.0.9.apk"
+          APK="android-native/app/build/outputs/apk/android/release/Algorithomus-Android-Native-1.0.10.apk"
           GOOGLEBOOK_UNSIGNED="android-native/app/build/outputs/apk/googlebook/release/app-googlebook-release-unsigned.apk"
-          GOOGLEBOOK_APK="android-native/app/build/outputs/apk/googlebook/release/Algorithomus-Googlebook-OS-1.0.9.apk"
+          GOOGLEBOOK_APK="android-native/app/build/outputs/apk/googlebook/release/Algorithomus-Googlebook-OS-1.0.10.apk"
           ANDROID_CAPTURE_UNSIGNED="android-native/app/build/outputs/apk/android/capture/app-android-capture-unsigned.apk"
-          ANDROID_CAPTURE_APK="android-native/app/build/outputs/apk/android/capture/Algorithomus-Android-Capture-1.0.9.apk"
+          ANDROID_CAPTURE_APK="android-native/app/build/outputs/apk/android/capture/Algorithomus-Android-Capture-1.0.10.apk"
           GOOGLEBOOK_CAPTURE_UNSIGNED="android-native/app/build/outputs/apk/googlebook/capture/app-googlebook-capture-unsigned.apk"
-          GOOGLEBOOK_CAPTURE_APK="android-native/app/build/outputs/apk/googlebook/capture/Algorithomus-Googlebook-Capture-1.0.9.apk"
+          GOOGLEBOOK_CAPTURE_APK="android-native/app/build/outputs/apk/googlebook/capture/Algorithomus-Googlebook-Capture-1.0.10.apk"
           test -s "$ANDROID_UNSIGNED"
           test -s "$GOOGLEBOOK_UNSIGNED"
           test -s "$ANDROID_CAPTURE_UNSIGNED"
@@ -224,9 +233,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          RELEASE_TAG="Android-Googlebook-1.0.9"
-          RELEASE_TITLE="Algorithomus Android + Googlebook OS 1.0.9"
-          RELEASE_NOTES="Pacote conjunto com as duas edições Android nativas do Algorithomus 1.0.9. Algorithomus-Android-Native-1.0.9.apk: edição para telefone, retrato e toque. Algorithomus-Googlebook-OS-1.0.9.apk: edição Googlebook em tela cheia imersiva, orientação livre, janelas redimensionáveis e suporte a teclado físico, mouse, trackpad e controles compatíveis. Ambos preservam os mesmos recursos offline, mídias e detecção de conectividade. Escolha o APK correspondente ao dispositivo; os dois podem coexistir instalados porque usam identificadores de pacote diferentes."
+          RELEASE_TAG="Android-Googlebook-1.0.10"
+          RELEASE_TITLE="Algorithomus Android + Googlebook OS 1.0.10"
+          RELEASE_NOTES="Pacote conjunto com as duas edições Android nativas do Algorithomus 1.0.10. Algorithomus-Android-Native-1.0.10.apk: edição para telefone, retrato e toque. Algorithomus-Googlebook-OS-1.0.10.apk: edição Googlebook em tela cheia imersiva, orientação livre, janelas redimensionáveis e suporte a teclado físico, mouse, trackpad e controles compatíveis. Ambos preservam os mesmos recursos offline, mídias e detecção de conectividade. Escolha o APK correspondente ao dispositivo; os dois podem coexistir instalados porque usam identificadores de pacote diferentes."
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "$APK" "$APK.idsig" "$GOOGLEBOOK_APK" "$GOOGLEBOOK_APK.idsig" \
               --repo "$GITHUB_REPOSITORY" --clobber
@@ -245,15 +254,15 @@ jobs:
       - name: Save Android and Googlebook APK build outputs
         uses: actions/upload-artifact@v4
         with:
-          name: Algorithomus-Android-and-Googlebook-1.0.9
+          name: Algorithomus-Android-and-Googlebook-1.0.10
           path: |
-            android-native/app/build/outputs/apk/android/release/Algorithomus-Android-Native-1.0.9.apk
-            android-native/app/build/outputs/apk/android/release/Algorithomus-Android-Native-1.0.9.apk.idsig
-            android-native/app/build/outputs/apk/googlebook/release/Algorithomus-Googlebook-OS-1.0.9.apk
-            android-native/app/build/outputs/apk/googlebook/release/Algorithomus-Googlebook-OS-1.0.9.apk.idsig
-            android-native/app/build/outputs/apk/android/capture/Algorithomus-Android-Capture-1.0.9.apk
-            android-native/app/build/outputs/apk/android/capture/Algorithomus-Android-Capture-1.0.9.apk.idsig
-            android-native/app/build/outputs/apk/googlebook/capture/Algorithomus-Googlebook-Capture-1.0.9.apk
-            android-native/app/build/outputs/apk/googlebook/capture/Algorithomus-Googlebook-Capture-1.0.9.apk.idsig
+            android-native/app/build/outputs/apk/android/release/Algorithomus-Android-Native-1.0.10.apk
+            android-native/app/build/outputs/apk/android/release/Algorithomus-Android-Native-1.0.10.apk.idsig
+            android-native/app/build/outputs/apk/googlebook/release/Algorithomus-Googlebook-OS-1.0.10.apk
+            android-native/app/build/outputs/apk/googlebook/release/Algorithomus-Googlebook-OS-1.0.10.apk.idsig
+            android-native/app/build/outputs/apk/android/capture/Algorithomus-Android-Capture-1.0.10.apk
+            android-native/app/build/outputs/apk/android/capture/Algorithomus-Android-Capture-1.0.10.apk.idsig
+            android-native/app/build/outputs/apk/googlebook/capture/Algorithomus-Googlebook-Capture-1.0.10.apk
+            android-native/app/build/outputs/apk/googlebook/capture/Algorithomus-Googlebook-Capture-1.0.10.apk.idsig
           if-no-files-found: error
           retention-days: 30
