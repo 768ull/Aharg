@@ -121,11 +121,6 @@ namespace Algorithomus.Windows
                     await CoreWebView2Environment.CreateAsync(null, userDataFolder);
                 await Browser.EnsureCoreWebView2Async(environment);
 
-                // F5 is handled once by WebView2's native accelerator event.
-                // The DOM no longer sends a second reload message, avoiding a
-                // double probe/navigation when focus is inside the embedded page.
-                Browser.AcceleratorKeyPressed += Browser_AcceleratorKeyPressed;
-
                 CoreWebView2 core = Browser.CoreWebView2;
                 core.Settings.IsScriptEnabled = true;
                 core.Settings.IsZoomControlEnabled = false;
@@ -895,8 +890,10 @@ namespace Algorithomus.Windows
             if (_isClosing)
                 return;
 
-            if (!e.IsAvailable)
-                _networkReconnectPending = true;
+            // The network adapter can report a temporary availability change
+            // even when the configured server is still reachable. Let the
+            // actual HTTP probe set _networkReconnectPending to avoid a false
+            // local-to-server navigation on the user's next F5.
             QueueNetworkRefresh();
         }
 
@@ -977,19 +974,6 @@ namespace Algorithomus.Windows
             _ = FlushAndCloseAsync();
         }
 
-        private void Browser_AcceleratorKeyPressed(
-            object sender,
-            CoreWebView2AcceleratorKeyPressedEventArgs e)
-        {
-            if (e.KeyEventKind != CoreWebView2KeyEventKind.KeyDown || e.VirtualKey != 0x74)
-                return;
-
-            // Suppress WebView2's built-in F5 page reload and route the key once
-            // through the native connectivity check instead.
-            e.Handled = true;
-            QueueManualConnectionRefresh();
-        }
-
         private void QueueManualConnectionRefresh()
         {
             DateTime now = DateTime.UtcNow;
@@ -1068,8 +1052,6 @@ namespace Algorithomus.Windows
 
             _isClosing = true;
             _networkTimer.Stop();
-            if (Browser != null)
-                Browser.AcceleratorKeyPressed -= Browser_AcceleratorKeyPressed;
             NetworkChange.NetworkAvailabilityChanged -= NetworkAvailabilityChanged;
             NetworkChange.NetworkAddressChanged -= NetworkAddressChanged;
             try { SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged; }
