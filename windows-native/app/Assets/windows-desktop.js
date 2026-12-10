@@ -318,6 +318,13 @@
       return;
     }
 
+    if (event.key === "F11") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      sendHostMessage("algorithomus:toggle-window-mode");
+      return;
+    }
+
     // Some keyboards deliver media keys to WebView2 before DOM keydown.
     // Keep this route as a fallback when the native host did not consume them.
     if (!isTextEntry(event.target) &&
