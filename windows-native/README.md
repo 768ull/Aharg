@@ -5,6 +5,7 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 ## Recursos da versão Windows
 
 - Tela cheia imersiva, sem moldura ou barra de tarefas visível enquanto o Algorithomus está aberto.
+- Alternância entre tela cheia e modo janela redimensionável pelo atalho **F11** ou pelo menu **Exibição** no cabeçalho. No modo janela, o Windows mostra sua própria barra de título e o botão X nativo; o X vermelho integrado ao Algorithomus fica oculto para evitar dois botões de fechar. Ao voltar para tela cheia, o X integrado reaparece. O último tamanho e posição da janela são lembrados.
 - Ao perder o foco, libera a prioridade superior da janela para o menu Iniciar do Windows, o ícone do Windows, a barra de tarefas e os aplicativos fixados aparecerem normalmente; ao voltar ao jogo, restaura a tela cheia.
 - Cabeçalho integrado ao aplicativo com botão X para sair; Esc e Alt+F4 também fecham o aplicativo.
 - Telefone virtual mantido em retrato, centralizado e ampliado automaticamente até o máximo que cabe na área útil, sem cortar a moldura ou a tela.
@@ -27,6 +28,7 @@ Aplicativo desktop para Windows 10 x64 (versão 1809 ou posterior) e Windows 11 
 - **Seta esquerda/direita:** muda entre as páginas da tela inicial do telefone, somente quando nenhum aplicativo está aberto.
 - **Seta para baixo:** abre a área de notificações e controles rápidos do telefone, somente na tela inicial.
 - **Esc:** fecha o Algorithomus.
+- **F11:** alterna entre tela cheia e modo janela. O mesmo comando está disponível no menu **Exibição**, com as opções “Modo janela” e “Tela cheia”.
 - **Alt+F4:** fecha o Algorithomus.
 - **F5:** faz uma verificação nativa de conexão sem recarregar o jogo quando a origem atual continua válida. Se o aplicativo já está usando a cópia local e a internet está disponível, mantém a sessão local; se não houver internet, mostra claramente que o jogo está funcionando offline. A troca para o servidor acontece quando uma queda real é recuperada ou quando o endereço configurado é alterado.
 - **Ctrl+Shift+S:** abre a configuração do servidor no Bloco de Notas.
