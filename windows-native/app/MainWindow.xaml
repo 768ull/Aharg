@@ -18,6 +18,8 @@
         Deactivated="Window_Deactivated"
         Closing="Window_Closing"
         PreviewKeyDown="Window_PreviewKeyDown"
+        SizeChanged="Window_SizeChanged"
+        LocationChanged="Window_LocationChanged"
         SourceInitialized="Window_SourceInitialized">
     <Window.Resources>
         <Style x:Key="ToolbarButton" TargetType="Button">
@@ -88,7 +90,27 @@
                                FontSize="9"
                                VerticalAlignment="Center"
                                Margin="0,0,12,0" />
-                    <Button Style="{StaticResource ExitButton}"
+                    <Button x:Name="DisplayModeButton"
+                            Style="{StaticResource ToolbarButton}"
+                            Content="Exibição ▾"
+                            Click="DisplayModeButton_Click"
+                            ToolTip="Alternar entre modo janela e tela cheia — F11"
+                            Focusable="False"
+                            IsTabStop="False">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Modo janela"
+                                          Click="WindowedMode_Click" />
+                                <MenuItem Header="Tela cheia"
+                                          Click="FullscreenMode_Click" />
+                                <Separator />
+                                <MenuItem Header="Atalho: F11"
+                                          IsEnabled="False" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="ExitButton"
+                            Style="{StaticResource ExitButton}"
                             Content="×"
                             Click="Exit_Click"
                             ToolTip="Sair do Algorithomus — Esc ou Alt+F4"
