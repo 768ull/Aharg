@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" class="is-cold">
+<html lang="pt-BR" class="is-cold algorithomus-css-pending">
 <head>
     <script src="js/audio-guard.js?v=1"></script>
     <script src="js/lock-capture.js?v=protected-dia6-4"></script>
@@ -38,7 +38,43 @@ html.is-lock-capture .screen.is-locked>:not(#lock){display:none!important}
 html.is-lock-capture #lock.is-locked,html.is-lock-capture.is-cold .screen>#lock{display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;transform:none!important}
 html.is-lock-capture #lock .lock__sos-row,html.is-lock-capture #keypad{display:none!important}
 html.is-lock-capture .screen>#lock{z-index:999!important}
+
+/* Keep decorative media out of the first paint until the real app stylesheets
+   have loaded. Otherwise WebView can briefly show the iframe/video at their
+   browser-default 300x150 size above the original startup warning. */
+html.algorithomus-css-pending #diaryRabiscosOverlay,
+html.algorithomus-css-pending #diaryDaySixBackground {
+    display: none !important;
+}
 </style>
+<script>
+(function () {
+    var root = document.documentElement;
+    var stylesheets = Array.prototype.slice.call(
+        document.querySelectorAll('link[rel="stylesheet"]')
+    );
+    if (!stylesheets.length) return;
+
+    var failed = false;
+    var released = false;
+
+    function releaseWhenReady() {
+        if (released || failed) return;
+        if (stylesheets.every(function (link) { return !!link.sheet; })) {
+            released = true;
+            root.classList.remove('algorithomus-css-pending');
+        }
+    }
+
+    stylesheets.forEach(function (link) {
+        link.addEventListener('load', releaseWhenReady, { once: true });
+        link.addEventListener('error', function () { failed = true; }, { once: true });
+    });
+
+    releaseWhenReady();
+    window.addEventListener('load', releaseWhenReady, { once: true });
+})();
+</script>
 </head>
 <body>
 <div class="diary-rabiscos-overlay" id="diaryRabiscosOverlay" aria-hidden="true">
