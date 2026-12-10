@@ -119,8 +119,9 @@ jobs:
           }
           foreach ($requiredConnectionFeature in @(
             'private async Task RefreshConnectionFromUserAsync()',
-            'private void Browser_AcceleratorKeyPressed(',
-            'Browser.AcceleratorKeyPressed += Browser_AcceleratorKeyPressed;',
+            'private void QueueManualConnectionRefresh()',
+            'if (e.Key == Key.F5)',
+            'QueueManualConnectionRefresh();',
             'await _refreshLock.WaitAsync();',
             'reconnectAfterOutage || serverAddressChanged',
             'Internet disponível — cópia local ativa',
@@ -136,7 +137,8 @@ jobs:
             throw "F5 não pode forçar navegação online nem descartar a verificação manual."
           }
           if (-not $desktopKeys.Contains('algorithomus-host-connectivity-status') -or
-              $desktopKeys.Contains('algorithomus:reload')) {
+              $desktopKeys.Contains('algorithomus:reload') -or
+              $desktopKeys.Contains('event.key === "F5"')) {
             throw "O estado de conexão precisa aparecer no jogo e o JavaScript não pode disparar um segundo F5."
           }
           if ($appSource.Contains('AddWebResourceRequestedFilter') -or $appSource.Contains('Core_WebResourceRequested')) {
