@@ -48,6 +48,8 @@ class MainActivity : android.app.Activity() {
     private lateinit var assetLoader: WebViewAssetLoader
     private var localMode = false
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var localAssetRetryUsed = false
+    private var localAssetRetryInProgress = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -118,6 +120,10 @@ class MainActivity : android.app.Activity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
+                if (localAssetRetryInProgress && url.startsWith(LOCAL_URL)) {
+                    view.settings.cacheMode = WebSettings.LOAD_DEFAULT
+                    localAssetRetryInProgress = false
+                }
                 applyViewportFix()
                 enterImmersiveMode()
             }
@@ -126,11 +132,14 @@ class MainActivity : android.app.Activity() {
                 super.onReceivedError(view, request, error)
                 if (request.isForMainFrame && !localMode) loadLocal()
                 else if (request.isForMainFrame) view.loadUrl(OFFLINE_URL)
+                else if (localMode && isCriticalLocalAsset(request.url)) retryLocalPageAfterAssetFailure()
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                 super.onReceivedHttpError(view, request, response)
                 if (request.isForMainFrame && !localMode && response.statusCode >= 500) loadLocal()
+                else if (!request.isForMainFrame && localMode && response.statusCode >= 400 &&
+                    isCriticalLocalAsset(request.url)) retryLocalPageAfterAssetFailure()
             }
 
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
@@ -278,6 +287,32 @@ class MainActivity : android.app.Activity() {
         return super.dispatchGenericMotionEvent(event)
     }
 
+    private fun isCriticalLocalAsset(uri: Uri): Boolean {
+        if (uri.host != "appassets.androidplatform.net") return false
+        val path = uri.path.orEmpty()
+        return path.startsWith("/assets/www/css/") || path.startsWith("/assets/www/js/")
+    }
+
+    /**
+     * A local page is self-contained. If a critical stylesheet or script fails
+     * during an offline startup, retry the document once without using the
+     * WebView cache. This prevents a partial first render from being left on
+     * screen until the user manually relaunches the app.
+     */
+    private fun retryLocalPageAfterAssetFailure() {
+        if (!localMode || localAssetRetryUsed || localAssetRetryInProgress || !::webView.isInitialized) return
+        localAssetRetryUsed = true
+        localAssetRetryInProgress = true
+        webView.postDelayed({
+            if (localMode && webView.url?.startsWith(LOCAL_URL) == true) {
+                webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                webView.reload()
+            } else {
+                localAssetRetryInProgress = false
+            }
+        }, 250)
+    }
+
     private fun loadRemote() {
         if (!hasValidatedInternet()) {
             loadLocal()
@@ -292,6 +327,8 @@ class MainActivity : android.app.Activity() {
 
     private fun loadLocal() {
         if (localMode && webView.url?.startsWith("https://appassets.androidplatform.net/") == true) return
+        localAssetRetryUsed = false
+        localAssetRetryInProgress = false
         localMode = true
         webView.loadUrl(LOCAL_URL)
     }
