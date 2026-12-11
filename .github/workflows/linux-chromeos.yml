@@ -1,0 +1,241 @@
+name: Build Algorithomus for Linux and Chrome OS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/linux-chromeos.yml"
+      - "linux-native/**"
+      - "android-native/tools/prepare_release_assets.py"
+      - "android-native/tools/make_icons.py"
+      - "android-native/tools/icon_master_com_titulo.b64"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: algorithomus-linux-chromeos-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Build, verify and publish Linux and Chrome OS packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      APP_VERSION: "1.0.16"
+    steps:
+      - name: Checkout Aharg repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install packaging dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev
+          python -m pip install --disable-pip-version-check Pillow
+
+      - name: Download the same original source packages used by Android and Windows
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/algorithomus-source"
+          gh release download Android --repo "$GITHUB_REPOSITORY" \
+            --pattern "Algorithomus.Copy.Copy.html" \
+            --pattern "New.Folder.zip" \
+            --pattern "New.Folder.1.1.zip" \
+            --dir "$RUNNER_TEMP/algorithomus-source"
+          test -s "$RUNNER_TEMP/algorithomus-source/Algorithomus.Copy.Copy.html"
+          test -s "$RUNNER_TEMP/algorithomus-source/New.Folder.zip"
+          test -s "$RUNNER_TEMP/algorithomus-source/New.Folder.1.1.zip"
+          ls -lah "$RUNNER_TEMP/algorithomus-source"
+
+      - name: Prepare the exact offline asset payload used by Android
+        env:
+          ALG_RELEASE_INPUT: \${{ runner.temp }}/algorithomus-source
+        run: |
+          set -euo pipefail
+          python android-native/tools/prepare_release_assets.py
+          test -s android-native/app/src/main/assets/www/index.html
+          test -s android-native/app/src/main/assets/www/js/main.js
+          test -s android-native/app/src/main/assets/www/js/engine.js
+          test -s android-native/app/src/main/assets/www/css/tokens.css
+
+      - name: Validate Linux desktop runtime source
+        run: |
+          set -euo pipefail
+          python -m py_compile linux-native/tools/build_packages.py
+          node --check linux-native/server.mjs
+          node --check android-native/app/src/googlebook/assets/googlebook-desktop.js
+          node --check android-native/app/src/googlebook/assets/googlebook-gamepad.js
+          bash -n linux-native/launch.sh
+
+      - name: Build Debian, portable Linux and Chrome OS PWA packages
+        run: |
+          set -euo pipefail
+          python linux-native/tools/build_packages.py \
+            --site android-native/app/src/main/assets/www \
+            --out build/linux-chromeos-release \
+            --work build/linux-chromeos-work \
+            --version "$APP_VERSION"
+          test -s "build/linux-chromeos-release/algorithomus_\${APP_VERSION}_all.deb"
+          test -s "build/linux-chromeos-release/Algorithomus-Linux-Portable-\${APP_VERSION}.tar.gz"
+          test -s "build/linux-chromeos-release/Algorithomus-ChromeOS-PWA-\${APP_VERSION}.zip"
+          test -s "build/linux-chromeos-release/SHA256SUMS"
+          test -s "build/linux-chromeos-release/build-report.json"
+
+      - name: Smoke test the local server and PWA entrypoints
+        run: |
+          set -euo pipefail
+          node linux-native/server.mjs \
+            --site build/linux-chromeos-work/site \
+            --host 127.0.0.1 \
+            --port 41817 > build/linux-chromeos-work/server-smoke.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if node --input-type=module -e 'const r=await fetch("http://127.0.0.1:41817/healthz").catch(()=>null); if(r && (await r.text()).trim()==="ALGORITHOMUS_AHARG_DESKTOP_READY") process.exit(0); process.exit(1)'; then
+              break
+            fi
+            sleep 0.25
+          done
+          node --input-type=module - <<'NODE'
+          import assert from "node:assert/strict";
+          const base = "http://127.0.0.1:41817";
+          const health = await fetch(base + "/healthz");
+          assert.equal((await health.text()).trim(), "ALGORITHOMUS_AHARG_DESKTOP_READY");
+
+          const root = await fetch(base + "/");
+          assert.equal(root.status, 200);
+          const html = await root.text();
+          assert.match(html, /<html/i);
+          assert.match(html, /manifest\\.webmanifest/);
+          assert.match(html, /googlebook-desktop\\.js/);
+
+          const manifestResponse = await fetch(base + "/manifest.webmanifest");
+          assert.equal(manifestResponse.status, 200);
+          const manifest = await manifestResponse.json();
+          assert.equal(manifest.name, "Algorithomus");
+
+          for (const app of [
+            "calculadora", "cobrinha", "configuracoes", "galeria", "mensagens",
+            "sem-nome", "telefone", "tetris", "y"
+          ]) {
+            const response = await fetch(base + "/apps/" + app + "/");
+            assert.equal(response.status, 200, "mini-app ausente: " + app);
+          }
+
+          const serviceWorker = await fetch(base + "/sw.js");
+          assert.equal(serviceWorker.status, 200);
+          console.log("Smoke test OK: servidor, página raiz, PWA e nove miniaplicativos originais.");
+          NODE
+
+      - name: Verify Debian, portable Linux and Chrome OS archives
+        run: |
+          set -euo pipefail
+          dpkg-deb --info "build/linux-chromeos-release/algorithomus_\${APP_VERSION}_all.deb"
+          python - <<'PY'
+          from pathlib import Path
+          import json, tarfile, zipfile
+
+          out = Path("build/linux-chromeos-release")
+          report = json.loads((out / "build-report.json").read_text(encoding="utf-8"))
+          assert report["siteFiles"] > 100, report["siteFiles"]
+          assert len(report["requiredApps"]) == 9
+          assert report["precacheFiles"] > 100
+          assert len(report["desktopInjectedAppPages"]) > 0
+
+          chrome_zip = out / "Algorithomus-ChromeOS-PWA-1.0.16.zip"
+          with zipfile.ZipFile(chrome_zip) as archive:
+              assert archive.testzip() is None
+              names = set(archive.namelist())
+              required = [
+                  "Algorithomus-ChromeOS/start-chromeos.sh",
+                  "Algorithomus-ChromeOS/server.mjs",
+                  "Algorithomus-ChromeOS/launch.sh",
+                  "Algorithomus-ChromeOS/www/index.html",
+                  "Algorithomus-ChromeOS/www/manifest.webmanifest",
+                  "Algorithomus-ChromeOS/www/sw.js",
+                  "Algorithomus-ChromeOS/www/assets/desktop-support/googlebook-desktop.js",
+                  "Algorithomus-ChromeOS/www/assets/desktop-support/googlebook-gamepad.js",
+              ]
+              missing = [item for item in required if item not in names]
+              if missing:
+                  raise SystemExit("Arquivos ausentes no pacote Chrome OS: " + ", ".join(missing))
+              manifest = json.loads(archive.read("Algorithomus-ChromeOS/www/manifest.webmanifest"))
+              assert manifest["name"] == "Algorithomus"
+
+          portable = out / "Algorithomus-Linux-Portable-1.0.16.tar.gz"
+          with tarfile.open(portable, "r:gz") as archive:
+              names = set(archive.getnames())
+              assert "algorithomus/www/index.html" in names
+              assert "algorithomus/server.mjs" in names
+              assert "algorithomus/launch.sh" in names
+
+          print("Integridade e conteúdo dos três pacotes confirmados.")
+          PY
+
+      - name: Publish Linux and Chrome OS packages in Aharg releases
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="Linux-ChromeOS-\${APP_VERSION}"
+          NOTES_FILE="$RUNNER_TEMP/linux-chromeos-release-notes.md"
+          cat > "$NOTES_FILE" <<'EOF'
+          ## Algorithomus para Linux e Chrome OS — 1.0.16
+
+          Os pacotes foram preparados a partir dos mesmos arquivos de origem e do mesmo payload offline usados pelos builds Android/Googlebook e Windows do repositório Aharg.
+
+          ### Downloads
+          - Debian/Ubuntu: pacote .deb.
+          - Outras distribuições Linux: pacote portátil .tar.gz.
+          - Chrome OS: pacote PWA .zip, instalado pelo Chrome usando o ambiente Linux (Crostini) para servir os arquivos locais.
+
+          ### Recursos
+          - Preserva a página original, CSS, JavaScript, mídia e os nove miniaplicativos.
+          - Usa os scripts de teclado, layout desktop e gamepad já usados pela edição Googlebook.
+          - Linux abre o Chrome/Chromium do próprio sistema em modo de aplicativo; não inclui Electron nem um WebView incorporado.
+          - Chrome OS instala a versão PWA no Chrome.
+          - A interface e os arquivos estáticos ficam locais e são armazenados em cache; rotas /api/ e recursos ausentes são encaminhados ao servidor oficial.
+
+          Requisitos: Node.js 18+ e Chrome/Chromium no Linux; no Chrome OS, ambiente Linux (Crostini), Node.js e xdg-utils.
+
+          Limite: esta é a distribuição desktop/PWA do simulador web original, não a reconstrução de cada miniaplicativo como widgets GTK nativos. Operações que dependem do servidor oficial continuam exigindo internet. O APK Googlebook OS permanece como download separado na release Android-Googlebook.
+          EOF
+
+          DEB="build/linux-chromeos-release/algorithomus_\${APP_VERSION}_all.deb"
+          PORTABLE="build/linux-chromeos-release/Algorithomus-Linux-Portable-\${APP_VERSION}.tar.gz"
+          CHROMEOS="build/linux-chromeos-release/Algorithomus-ChromeOS-PWA-\${APP_VERSION}.zip"
+          SUMS="build/linux-chromeos-release/SHA256SUMS"
+          REPORT="build/linux-chromeos-release/build-report.json"
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$DEB" "$PORTABLE" "$CHROMEOS" "$SUMS" "$REPORT" \
+              --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "Algorithomus para Linux e Chrome OS — \${APP_VERSION}" \
+              --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" "$DEB" "$PORTABLE" "$CHROMEOS" "$SUMS" "$REPORT" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Algorithomus para Linux e Chrome OS — \${APP_VERSION}" \
+              --notes-file "$NOTES_FILE" \
+              --prerelease \
+              --target "$GITHUB_SHA"
+          fi
+
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets \
+            --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
