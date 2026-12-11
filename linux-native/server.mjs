@@ -69,7 +69,8 @@ function proxyOfficial(req, res, parsedUrl, localOrigin) {
   const headers = { ...req.headers };
   delete headers.host;
   delete headers.connection;
-  delete headers["content-length"] && delete headers["transfer-encoding"];
+  delete headers["content-length"];
+  delete headers["transfer-encoding"];
   headers.host = OFFICIAL_HOST;
   headers.origin = OFFICIAL_ORIGIN;
   headers.referer = OFFICIAL_ORIGIN + "/";
