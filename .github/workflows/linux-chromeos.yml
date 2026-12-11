@@ -121,8 +121,8 @@ jobs:
           assert.equal(root.status, 200);
           const html = await root.text();
           assert.match(html, /<html/i);
-          assert.match(html, /manifest\\.webmanifest/);
-          assert.match(html, /googlebook-desktop\\.js/);
+          assert.ok(html.includes("manifest.webmanifest"));
+          assert.ok(html.includes("googlebook-desktop.js"));
 
           const manifestResponse = await fetch(base + "/manifest.webmanifest");
           assert.equal(manifestResponse.status, 200);
